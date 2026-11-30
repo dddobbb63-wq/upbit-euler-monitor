@@ -12,6 +12,10 @@ on:
       - 'tests/test_okx_flow.py'
       - 'surge/oi_history.py'
       - 'tests/test_oi_history.py'
+      - 'surge/cross_backtest.py'
+      - 'tests/test_cross_backtest.py'
+      - 'surge/okx_liquidations.py'
+      - 'tests/test_okx_liquidations.py'
       - '.github/workflows/cross-market.yml'
   workflow_dispatch:
 permissions:
@@ -132,5 +136,48 @@ jobs:
         with:
           name: okx-flow-research-${{ github.run_id }}-${{ github.run_attempt }}
           path: cross-output/okx_flow.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  lead-lag-backtest:
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.cross_backtest --days 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lead-lag-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/cross_backtest.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  liquidation-sample:
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install websocket-client==1.9.0
+      - run: python -m surge.okx_liquidations --seconds 60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: liquidation-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/okx_liquidation_sample.json
           retention-days: 90
           if-no-files-found: warn
