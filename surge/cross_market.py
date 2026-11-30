@@ -147,6 +147,32 @@ def compare(venue,local,foreign,local_btc,foreign_btc):
             'foreign_volume_ratio':foreign['volume_ratio_1h'],
             'krw_price_gap':foreign['last_close']/local['last_close']-1 if venue=='bithumb' else None}
 
+def lead_scores(local_return,local_volume,foreign_return,foreign_volume,local_btc,foreign_btc):
+    """Fixed benchmark rule shared by live research and retrospective replay."""
+    if local_volume is None or foreign_volume is None or local_return>=.05:
+        return None
+    gap=(foreign_return-foreign_btc)-(local_return-local_btc)
+    return (gap+.01*min(3,max(0,foreign_volume-1)),
+            local_return-local_btc+.01*min(3,max(0,local_volume-1)))
+
+def benchmark_rankings(records,limit=3):
+    btc=records.get('BTC',{})
+    lb=btc.get('upbit',{}).get('features',{})
+    fb=btc.get('binance',{}).get('features',{})
+    if lb.get('status')!='ok' or fb.get('status')!='ok':
+        return {'foreign':[],'domestic':[],'eligible_count':0}
+    rows=[]
+    for asset,venues in records.items():
+        if asset=='BTC': continue
+        l=venues.get('upbit',{}).get('features',{})
+        f=venues.get('binance',{}).get('features',{})
+        if l.get('status')!='ok' or f.get('status')!='ok': continue
+        scores=lead_scores(l['return_1h'],l.get('volume_ratio_1h'),f['return_1h'],f.get('volume_ratio_1h'),lb['return_1h'],fb['return_1h'])
+        if scores is not None: rows.append({'market':'KRW-'+asset,'foreign_score':scores[0],'domestic_score':scores[1]})
+    return {'foreign':sorted(rows,key=lambda r:(-r['foreign_score'],r['market']))[:limit],
+            'domestic':sorted(rows,key=lambda r:(-r['domestic_score'],r['market']))[:limit],
+            'eligible_count':len(rows)}
+
 def scan(client,end):
     start=time.time()
     records={}
@@ -175,9 +201,9 @@ def scan(client,end):
                            'median_overseas_relative_gap_1h':median(v['relative_return_gap_1h'] for v in overseas)})
     ranked.sort(key=lambda r:(-r['median_overseas_relative_gap_1h'],r['market']))
     coverage={v:sum(records[a][v]['features']['status']=='ok' for a in ASSETS) for v in VENUES}
-    return {'schema_version':'cross-market-0.2','status':'experimental_not_validated',
+    return {'schema_version':'cross-market-0.3','status':'experimental_not_validated',
             'as_of_utc':iso(end),'collection_started_utc':iso(start),'available_at_utc':iso(time.time()),
-            'coverage':coverage,'volume_coverage':{v:sum(records[a][v]['features'].get('volume_ratio_1h') is not None for a in ASSETS) for v in VENUES},'pilot_asset_count':len(ASSETS),'rankings':ranked,'records':records,
+            'coverage':coverage,'volume_coverage':{v:sum(records[a][v]['features'].get('volume_ratio_1h') is not None for a in ASSETS) for v in VENUES},'pilot_asset_count':len(ASSETS),'rankings':ranked,'benchmark_rankings':benchmark_rankings(records),'records':records,
             'notes':['Aligned completed 15m candles. Recent 4h must be contiguous; older incomplete volume hours excluded. No imputation.',
                      'Relative return gaps are contemporaneous observations, not evidence of predictive lead.',
                      'No conversion of USD/USDT into KRW; only Bithumb KRW price gap is computed.',
