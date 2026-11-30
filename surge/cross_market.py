@@ -14,7 +14,8 @@ UTC = timezone.utc
 STEP = 900
 # Explicit pilot cohort; do not auto-join every market by ticker. Review identity
 # and migrations before expanding. Missing/delisted pairs remain missing.
-ASSETS = ('BTC','ETH','XRP','SOL','ADA','DOGE','LINK','AVAX','DOT','NEAR','AAVE','UNI','ARB','OP','SUI','EUL','AVNT')
+ASSETS = ('BTC','ETH','XRP','SOL','ADA','DOGE','LINK','AVAX','DOT','NEAR','AAVE','UNI','ARB','OP','SUI','EUL','AVNT',
+          'LTC','BCH','XLM','ETC','HBAR','FIL','APT','ATOM','ALGO','INJ','ICP','TRX')
 VENUES = ('upbit','bithumb','binance','coinbase')
 HOST = {'upbit':'https://api.upbit.com','bithumb':'https://api.bithumb.com',
         'binance':'https://data-api.binance.vision','coinbase':'https://api.exchange.coinbase.com'}
