@@ -70,7 +70,7 @@ python -m surge --output ./replay backtest --days 180 --fetch \
 
 ### SQLite 복구
 
-- Actions의 `surge-history-verified` 아티팩트에는 WAL 내용을 포함한 독립 SQLite 파일과 `manifest.json`이 들어 있습니다. 이전 캐시가 없거나 SQLite 검사에 실패하면 동일 워크플로와 브랜치 또는 PR의 최신 성공 백업을 검사하고 복구합니다. 자동 복구에 실패하면 원본 기록을 보존하고 해당 실행의 오류를 확인하세요.
+- Actions의 `surge-history-verified-<실행시도>` 아티팩트에는 WAL 내용을 포함한 독립 SQLite 파일과 `manifest.json`이 들어 있습니다. 이전 캐시가 없거나 SQLite 검사에 실패하면 동일 워크플로와 브랜치 또는 PR의 최신 성공 백업을 검사하고 복구합니다. 자동 복구에 실패하면 원본 기록을 보존하고 해당 실행의 오류를 확인하세요.
 - 백업은 누적 DB 전체를 담습니다. GitHub 아티팩트 보존은 90일이며, 90일을 넘는 운영 중단에도 보존하려면 백업 ZIP을 주기적으로 별도 위치에 보관합니다. 기존 원시 SQLite 백업은 `python -m surge.archive --db <파일> check`로 확인할 수 있습니다.
 - 수동 복구는 수집을 중지하고 아티팩트를 압축 해제한 뒤, 처음에는 별도 파일로 복구합니다. 기본 브랜치 백업의 범위 값은 `branch-main`이고 PR #1은 `pr-1`입니다.
 

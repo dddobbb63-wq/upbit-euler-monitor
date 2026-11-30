@@ -83,13 +83,14 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const artifacts = github.paginate.iterator(github.rest.actions.listArtifactsForRepo, {
-              owner, repo, name: "surge-history-verified", per_page: 50
+              owner, repo, per_page: 100
             });
             for await (const page of artifacts) {
               for (const artifact of page.data) {
                 const provenance = artifact.workflow_run;
                 const repoId = context.payload.repository.id;
-                if (artifact.expired || !provenance || provenance.head_branch !== process.env.HEAD_BRANCH ||
+                if (!/^surge-history-verified-\d+$/.test(artifact.name) || artifact.expired ||
+                    !provenance || provenance.head_branch !== process.env.HEAD_BRANCH ||
                     provenance.repository_id !== repoId || provenance.head_repository_id !== repoId) continue;
                 const { data: run } = await github.rest.actions.getWorkflowRun({
                   owner, repo, run_id: provenance.id
@@ -101,6 +102,7 @@ jobs:
                   : ["schedule", "workflow_dispatch"].includes(run.event);
                 if (!sameScope) continue;
                 core.setOutput("run-id", run.id);
+                core.setOutput("name", artifact.name);
                 return;
               }
             }
@@ -109,7 +111,7 @@ jobs:
         if: steps.prior.outputs.run-id != ''
         uses: actions/download-artifact@v4
         with:
-          name: surge-history-verified
+          name: ${{ steps.prior.outputs.name }}
           path: previous-surge-history
           github-token: ${{ github.token }}
           run-id: ${{ steps.prior.outputs.run-id }}
@@ -186,7 +188,7 @@ jobs:
         if: steps.backup.outputs.created == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: surge-history-verified
+          name: surge-history-verified-${{ github.run_attempt }}
           path: surge-history/
           retention-days: 90
           if-no-files-found: error
@@ -205,7 +207,7 @@ jobs:
         if: github.event_name == 'pull_request' && steps.durable.outputs.artifact-id != ''
         uses: actions/download-artifact@v4
         with:
-          name: surge-history-verified
+          name: surge-history-verified-${{ github.run_attempt }}
           path: restored-surge-bundle
       - name: Restore history into an empty database
         if: github.event_name == 'pull_request' && steps.durable.outputs.artifact-id != ''
