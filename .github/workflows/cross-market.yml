@@ -4,6 +4,8 @@ on:
     paths:
       - 'surge/cross_market.py'
       - 'tests/test_cross_market.py'
+      - 'surge/futures.py'
+      - 'tests/test_futures.py'
       - '.github/workflows/cross-market.yml'
   workflow_dispatch:
 permissions:
@@ -37,5 +39,26 @@ jobs:
         with:
           name: cross-market-research-${{ github.run_id }}-${{ github.run_attempt }}
           path: cross-output/cross_latest.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  futures:
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.futures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: futures-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/futures_latest.json
           retention-days: 90
           if-no-files-found: warn
