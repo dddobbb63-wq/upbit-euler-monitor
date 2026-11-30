@@ -8,6 +8,7 @@ from pathlib import Path
 
 from collect import WATCH
 from surge import backtest
+from surge.forecast import FORECAST_VERSION, watch_lists
 from surge.ingest import BASE_FRAMES, check_subframes, collect_frames, trade_flow
 from surge.market import Blocked, FRAMES, Store, UTC, Upbit, iso, utc
 from surge.scoring import WEIGHTS, evaluate
@@ -32,12 +33,13 @@ def refresh_summary(out, store, as_of):
     previous = load_json(path)
     archived = previous.get('archived', {})
     archived_end = archived.get('end_utc', '')[:10]
-    if archived_end != iso(as_of)[:10]:
+    if archived_end != iso(as_of)[:10] or archived.get('schema_version') != backtest.REPORT_VERSION:
         archived = backtest.run(store, as_of, 180)
     benchmark = previous.get('retrospective_benchmark')
     save_json(path, {
-        'schema_version': '2.0', 'as_of_utc': iso(as_of), 'status': archived['status'],
+        'schema_version': backtest.REPORT_VERSION, 'as_of_utc': iso(as_of), 'status': archived['status'],
         'archived': archived, 'retrospective_benchmark': benchmark,
+        'independent_forecast_benchmark': previous.get('independent_forecast_benchmark'),
     })
 
 
@@ -68,7 +70,8 @@ def scan(client, store, out, as_of, trade_pages=8):
                         tickers.get(market), errors.get(market), issues[market], flow)
 
     rows = sorted((score(m) for m in markets), key=lambda row: (-row['score'], row['market']))
-    watch = sorted((WATCH & markets.keys()) | {
+    forecast_markets = {row['market'] for picks in watch_lists(rows, backtest.K).values() for row in picks}
+    watch = sorted((WATCH & markets.keys()) | forecast_markets | {
         row['market'] for row in [r for r in rows if r['signal_eligible']][:12]
     })
     m5_errors = collect_frames(client, store, as_of, [(m, 'm5') for m in watch])
@@ -99,6 +102,7 @@ def scan(client, store, out, as_of, trade_pages=8):
         row.update(as_of_utc=iso(as_of), available_at_utc=available)
     eligible = [r for r in rows if r['signal_eligible']]
     signals = [r for r in eligible if r['signal']]
+    rankings = watch_lists(rows, backtest.K)
     report = {
         'schema_version': '2.0', 'as_of_utc': iso(as_of), 'available_at_utc': available,
         'market_observed_utc': iso(observed), 'market_count': len(markets), 'fresh_h1_count': fresh,
@@ -106,6 +110,8 @@ def scan(client, store, out, as_of, trade_pages=8):
         'verified_trade_count': sum(f['status'] == 'verified' for f in flows.values()),
         'weights': WEIGHTS, 'ticker_error': ticker_error, 'api_errors': {m: e for m, e in errors.items() if e},
         'signals': signals, 'top_eligible': eligible[:15],
+        'forecast_watch': {'status': 'experimental_ranking', 'version': FORECAST_VERSION,
+                           'horizon_end_utc': iso(as_of + 4 * backtest.HOUR), 'rankings': rankings},
     }
     md = ['# Surge V2.0', '', f"- 완료 캔들 기준 {iso(as_of)}",
           f"- 신규 신호 {len(signals)}개 / 분석 대상 {len(markets)}개 / 적격 {len(eligible)}개",
@@ -116,7 +122,11 @@ def scan(client, store, out, as_of, trade_pages=8):
         state = '탐지' if row['signal'] else '관찰'
         md.append(f"| {row['market']} | {row['score']:.2f} | {row['price'] or '—'} | {state} | "
                   f"{', '.join(row['reasons']) or '—'} | {', '.join(risk) or '—'} |")
-    md.extend(['', '전체 종목, 시간봉별 지표와 누락 사유는 surge_all_scores.json에서 확인할 수 있습니다.'])
+    md.extend(['', '## 실험 관찰 순위', '',
+               f"- 4시간 +5% 후보 {', '.join(row['market'] for row in rankings['surge_4h']) or '없음'}",
+               f"- 4시간 비용 차감 후 상승 후보 {', '.join(row['market'] for row in rankings['net_up_4h']) or '없음'}",
+               '- 순위 점수는 검증 중인 우선순위입니다.', '',
+               '전체 종목, 시간봉별 지표와 누락 사유는 surge_all_scores.json에서 확인할 수 있습니다.'])
     save_json(out / 'surge_latest.json', report)
     save_json(out / 'surge_all_scores.json', rows)
     atomic_write(out / 'surge_latest.md', '\n'.join(md) + '\n')
@@ -185,7 +195,7 @@ def main():
             report = backtest.run(store, as_of, args.days, markets=args.markets, client=Upbit() if args.fetch else None)
             path = args.output / 'backtest_summary.json'
             previous = load_json(path)
-            previous.update(schema_version='2.0', as_of_utc=iso(as_of), status=report['status'])
+            previous.update(schema_version=backtest.REPORT_VERSION, as_of_utc=iso(as_of), status=report['status'])
             previous['retrospective_benchmark' if args.markets else 'archived'] = report
             save_json(path, previous)
             print(f'Backtest: {report["status"]}; {report["observed_signal_hours"]} observed decision hours')

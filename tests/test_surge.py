@@ -12,7 +12,8 @@ from urllib.error import HTTPError
 
 import collect
 from surge.__main__ import scan
-from surge.backtest import Signal, metrics, net_return, outcome, summarize
+from surge.backtest import Signal, archived_label_bars, forecast_comparison, metrics, net_return, outcome, summarize
+from surge.forecast import FORECAST_VERSION, watch_lists
 from surge.indicators import indicators, relative
 from surge.ingest import check_subframes, trade_flow
 from surge.market import Blocked, Candle, FRAMES, Store, UTC, Upbit, fetch_frame, iso, utc, window
@@ -108,6 +109,7 @@ class CandlesTest(unittest.TestCase):
             store.save_page('KRW-TEST', 'm15', [bar(start + 900 * n) for n in (0, 1, 3)], (start, AS_OF))
             issue = check_subframes(store, 'KRW-TEST', AS_OF)[0]
             self.assertEqual(issue['unverified_child_slots'], [iso(start + 1800)])
+            self.assertEqual(archived_label_bars(store, 'KRW-TEST', start, AS_OF), {})
             store.close()
 
 
@@ -229,6 +231,51 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(metrics([signal], labelled, {signal.market: bars}, WEIGHTS)['precision_at_k'], 1)
         self.assertEqual(metrics([signal], labelled, {signal.market: bars}, WEIGHTS, threshold=55)['signals_issued'], 0)
 
+    def test_fixed_horizon_direction_uses_net_close_instead_of_high(self):
+        signal = Signal(AS_OF, 'KRW-TEST', dict.fromkeys(WEIGHTS, .6), True, AS_OF + 1800)
+        bars = {t: Candle(t, 100, 120, 98, 100.1, 10, 1000)
+                for t in range(signal.entry, AS_OF + 4 * 3600, 900)}
+        direction = outcome(bars, signal, 4, None)
+        self.assertFalse(direction.hit)
+        self.assertLess(direction.net_return, 0)
+        self.assertTrue(outcome(bars, signal, 4, .05).hit)
+        end = AS_OF + 4 * 3600 - 900
+        bars[end] = Candle(end, 100, 120, 98, 100.4, 10, 1000)
+        self.assertTrue(outcome(bars, signal, 4, None).hit)
+        del bars[signal.entry + 900]
+        self.assertIsNone(outcome(bars, signal, 4, None))
+
+    def test_alert_metrics_count_all_alerts_and_respect_archived_decision(self):
+        signals = [
+            Signal(AS_OF, f'KRW-{i}', {}, True, AS_OF + 1800, score=60, issued=i > 0)
+            for i in range(5)
+        ]
+        self.assertEqual(metrics(signals, {}, {}, WEIGHTS, with_portfolio=False)['signals_issued'], 3)
+        threshold = metrics(signals, {}, {}, WEIGHTS, threshold=55, with_portfolio=False)
+        self.assertEqual(threshold['signals_issued'], 5)
+        self.assertIsNone(threshold['precision_at_k'])
+        archived = metrics(signals, {}, {}, WEIGHTS, recorded=True, with_portfolio=False)
+        self.assertEqual(archived['signals_issued'], 4)
+
+    def test_forecast_comparison_uses_identical_candidate_set(self):
+        signals, outcomes, labels = [], {}, {}
+        for i in range(5):
+            market = f'KRW-{i}'
+            forecast = (None if i == 4 else
+                        {'version': FORECAST_VERSION, 'surge_4h': i, 'h1_momentum': i})
+            signal = Signal(AS_OF, market, {}, True, AS_OF + 1800, forecast=forecast, score=80 - i)
+            signals.append(signal)
+            bars = {t: bar(t) for t in range(signal.entry, AS_OF + 4 * 3600, 900)}
+            if i == 3:
+                bars[signal.entry] = Candle(signal.entry, 100, 106, 99, 102, 10, 1000)
+            labels[market] = bars
+            outcomes[(AS_OF, market)] = outcome(bars, signal, 4, .05)
+        result = forecast_comparison(signals, outcomes, labels, '4h_5pct', 4)
+        for metric in result['rankings'].values():
+            self.assertEqual(metric['labelled_opportunities'], 4)
+        self.assertAlmostEqual(result['precision_delta_vs_surge_score'], 1 / 3)
+        self.assertIsNone(result['precision_delta_95pct_day_bootstrap'])
+
     def test_drawdown_censors_a_position_only_after_valid_entry(self):
         signal = Signal(AS_OF, 'KRW-TEST', dict.fromkeys(WEIGHTS, .6), True, AS_OF + 1800)
         bars = {signal.entry: bar(signal.entry)}
@@ -244,6 +291,15 @@ class ReplayTest(unittest.TestCase):
 
 
 class ScanTest(unittest.TestCase):
+    def test_watch_lists_obey_eligibility_and_rank_each_target(self):
+        def row(market, eligible, surge, direction):
+            return {'market': market, 'signal_eligible': eligible, 'score': 42, 'price': 100,
+                    'forecast': {'surge_4h': surge, 'net_up_4h': direction}}
+        lists = watch_lists([row('KRW-A', True, 70, 20), row('KRW-B', True, 50, 80),
+                             row('KRW-RISK', False, 100, 100)], 1)
+        self.assertEqual(lists['surge_4h'][0]['market'], 'KRW-A')
+        self.assertEqual(lists['net_up_4h'][0]['market'], 'KRW-B')
+
     def test_scan_outputs_and_history(self):
         timeframes = {frame.path: frame for frame in FRAMES.values()}
 
@@ -271,10 +327,15 @@ class ScanTest(unittest.TestCase):
                 scan(Client(), store, out, AS_OF)
             report = json.loads((out / 'surge_latest.json').read_text())
             self.assertEqual(report['market_count'], 2)
+            self.assertEqual(report['forecast_watch']['status'], 'experimental_ranking')
+            self.assertNotIn('KRW-NEW', [r['market'] for picks in report['forecast_watch']['rankings'].values()
+                                        for r in picks])
             rows = {r['market']: r for r in json.loads((out / 'surge_all_scores.json').read_text())}
             self.assertIn('m5', rows['KRW-BTC']['timeframes'])
             self.assertFalse(rows['KRW-NEW']['signal_eligible'])
             self.assertEqual(store.db.execute('SELECT COUNT(*) FROM scores').fetchone()[0], 2)
+            stored = store.db.execute("SELECT payload FROM scores WHERE market='KRW-BTC'").fetchone()
+            self.assertEqual(json.loads(stored[0])['forecast']['version'], FORECAST_VERSION)
             self.assertTrue((out / 'surge_latest.md').is_file())
             self.assertTrue((out / 'backtest_summary.json').is_file())
             store.close()

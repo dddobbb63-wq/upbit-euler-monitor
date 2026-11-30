@@ -240,7 +240,7 @@ class Store:
             self.db.executemany('INSERT OR IGNORE INTO scores VALUES (?, ?, ?)', (
                 (as_of, row['market'], json.dumps({
                     key: row[key] for key in ('market', 'score', 'components', 'signal_eligible', 'signal',
-                                              'filters', 'last_closed_price', 'available_at_utc')
+                                              'filters', 'last_closed_price', 'available_at_utc', 'forecast')
                 }, ensure_ascii=False, allow_nan=False, separators=(',', ':')))
                 for row in rows
             ))

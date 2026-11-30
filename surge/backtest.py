@@ -6,14 +6,17 @@ from dataclasses import dataclass
 from datetime import datetime
 import json
 import math
+from random import Random
 from statistics import mean
 
+from surge.forecast import FORECAST_TARGETS, FORECAST_VERSION
 from surge.ingest import BASE_FRAMES, RESOLUTION_PAIRS, collect_frames, subframe_mismatches
 from surge.market import FRAMES, UTC, iso, utc, window
 from surge.scoring import MIN_SIGNAL_SCORE, WEIGHTS, apply_weights, evaluate
 
 TARGETS = {'1h_3pct': (1, .03), '4h_5pct': (4, .05), '12h_10pct': (12, .10),
-           '24h_20pct': (24, .20), '24h_50pct': (24, .50)}
+           '24h_20pct': (24, .20), '24h_50pct': (24, .50), '4h_net_up': (4, None)}
+REPORT_VERSION = '2.1'
 FEE = .0005
 SLIPPAGE = .001
 K = 3
@@ -35,6 +38,9 @@ class Signal:
     components: dict
     eligible: bool
     entry: int
+    forecast: dict | None = None
+    issued: bool | None = None
+    score: float | None = None
 
 
 @dataclass(slots=True)
@@ -62,8 +68,7 @@ class History:
                 parent, child, parent_bars, child_bars, parent_ranges, child_ranges,
                 frame.shift(frame.floor(start), -slots), end,
             ))
-        self.labels = {bar.t: bar for bar in self.frames['m15'][1]
-                       if FRAMES['h1'].floor(bar.t) not in self.mismatches['h1']}
+        self.labels = verified_label_bars(self.frames['m15'][1], self.mismatches['h1'])
 
     def issues(self, t):
         return [
@@ -83,6 +88,19 @@ class History:
         return result
 
 
+def verified_label_bars(candles, mismatches):
+    return {bar.t: bar for bar in candles if FRAMES['h1'].floor(bar.t) not in mismatches}
+
+
+def archived_label_bars(store, market, start, end):
+    candles = store.bars(market, 'm15', start, end)
+    mismatches = dict(subframe_mismatches(
+        'h1', 'm15', store.bars(market, 'h1', start, end), candles,
+        store.ranges(market, 'h1'), store.ranges(market, 'm15'), start, end,
+    ))
+    return verified_label_bars(candles, mismatches)
+
+
 def net_return(entry, exit):
     return exit * (1 - SLIPPAGE) * (1 - FEE) / (entry * (1 + SLIPPAGE) * (1 + FEE)) - 1
 
@@ -100,9 +118,10 @@ def outcome(bars, signal, hours, target):
         bar = bars.get(t)
         if bar is None:
             return None
-        if bar.high >= entry * (1 + target):
+        if target is not None and bar.high >= entry * (1 + target):
             return Outcome(signal.entry, t + STEP, entry, net_return(entry, entry * (1 + target)), True)
-    return Outcome(signal.entry, end, entry, net_return(entry, bar.close), False)
+    result = net_return(entry, bar.close)
+    return Outcome(signal.entry, end, entry, result, target is None and result > 0)
 
 
 def max_drawdown(picks, labels, hours):
@@ -150,31 +169,38 @@ def max_drawdown(picks, labels, hours):
     return drawdown, executed
 
 
-def metrics(signals, results, labels, weights, *, hours=1, with_portfolio=True, threshold=None):
+def select(signals, score, limit, qualifies):
     ranked = defaultdict(list)
     for signal in signals:
-        if signal.eligible:
-            score = apply_weights(signal.components, weights)[0]
-            if threshold is None or score >= threshold:
-                ranked[signal.t].append((score, signal))
-    intents, picks = [], []
-    for group in ranked.values():
-        for _, signal in sorted(group, key=lambda item: (-item[0], item[1].market))[:K]:
-            result = results.get((signal.t, signal.market))
-            intents.append((signal, result))
-            if result:
-                picks.append((signal, result))
+        if signal.eligible and qualifies(signal):
+            ranked[signal.t].append((score(signal), signal))
+    return [
+        signal for group in ranked.values()
+        for _, signal in sorted(group, key=lambda item: (-item[0], item[1].market))[:limit]
+    ]
+
+
+def metrics_for_selection(signals, selected, results, labels, *, limit, hours,
+                          with_portfolio=True, report_lead=True):
+    intents = [(s, results.get((s.t, s.market))) for s in selected]
+    picks = [(s, r) for s, r in intents if r is not None]
     tp = sum(result.hit for _, result in picks)
     fp = len(picks) - tp
     positives = sum(res.hit for res in results.values())
     negatives = len(results) - positives
-    lead = [(r.exit - s.t) / 60 for s, r in picks if r.hit]
+    eligible = [results[(s.t, s.market)] for s in signals if s.eligible and (s.t, s.market) in results]
+    eligible_positives = sum(res.hit for res in eligible)
+    lead = [(r.exit - s.t) / 60 for s, r in picks if r.hit] if report_lead else []
     mdd, executions = max_drawdown(intents, labels, hours) if with_portfolio else (None, None)
+    precision = tp / len(picks) if picks else None
     return {
-        'precision_at_k': tp / len(picks) if picks else None,
+        'precision': precision, 'precision_at_k': precision if limit is not None else None,
         'recall': tp / positives if positives else None,
         'false_positive_rate': fp / negatives if negatives else None,
         'false_discovery_rate': fp / len(picks) if picks else None,
+        'base_rate': positives / len(results) if results else None,
+        'eligible_base_rate': eligible_positives / len(eligible) if eligible else None,
+        'eligible_labelled_opportunities': len(eligible), 'eligible_positives': eligible_positives,
         'max_drawdown': mdd, 'portfolio_entries': executions,
         'mean_net_return': mean(r.net_return for _, r in picks) if picks else None,
         'mean_lead_minutes_upper_bound': mean(lead) if lead else None,
@@ -182,6 +208,76 @@ def metrics(signals, results, labels, weights, *, hours=1, with_portfolio=True, 
         'labelled_signals': len(picks), 'opportunities': len(signals),
         'labelled_opportunities': len(results), 'positives': positives, 'negatives': negatives,
         'true_positives': tp, 'false_positives': fp,
+    }
+
+
+def baseline_score(signal):
+    return signal.score if signal.score is not None else apply_weights(signal.components)[0]
+
+
+def metrics(signals, results, labels, weights, *, hours=1, with_portfolio=True, threshold=None,
+            recorded=False, report_lead=True):
+    def score(signal):
+        return baseline_score(signal) if weights == WEIGHTS else apply_weights(signal.components, weights)[0]
+
+    def qualifies(signal):
+        if recorded and signal.issued is not None:
+            return signal.issued
+        return threshold is None or score(signal) >= threshold
+
+    # The live threshold emits every qualifying alert; only the ranking has a top-K cap.
+    limit = K if threshold is None and not recorded else None
+    selected = select(signals, score, limit, qualifies)
+    return metrics_for_selection(signals, selected, results, labels, limit=limit, hours=hours,
+                                 with_portfolio=with_portfolio, report_lead=report_lead)
+
+
+def paired_precision_interval(baseline, candidate, results):
+    """Resample UTC days jointly to retain intraday dependence and a shared horizon."""
+    daily = defaultdict(lambda: [0, 0, 0, 0])
+    for offset, forecasts in enumerate((baseline, candidate)):
+        for signal in forecasts:
+            result = results.get((signal.t, signal.market))
+            counts = daily[signal.t // DAY]
+            if result is not None:
+                counts[offset * 2] += result.hit
+                counts[offset * 2 + 1] += 1
+    blocks = list(daily.values())
+    if len(blocks) < 10 or any(sum(row[i] for row in blocks) < 30 for i in (1, 3)):
+        return None
+    random = Random(41029)
+    changes = []
+    for _ in range(1000):
+        draws = random.choices(blocks, k=len(blocks))
+        hits_a, count_a, hits_b, count_b = map(sum, zip(*draws))
+        if count_a and count_b:
+            changes.append(hits_b / count_b - hits_a / count_a)
+    changes.sort()
+    return [changes[int((len(changes) - 1) * q)] for q in (.025, .975)] if changes else None
+
+
+def forecast_comparison(group, results, labels, target, hours):
+    column = FORECAST_TARGETS[target]
+    candidates = [s for s in group if s.eligible and s.forecast and s.forecast.get('version') == FORECAST_VERSION]
+    matching = {(s.t, s.market): results[(s.t, s.market)] for s in candidates if (s.t, s.market) in results}
+    rankings = {
+        'surge_score': select(candidates, baseline_score, K, lambda s: True),
+        'h1_momentum': select(candidates, lambda s: s.forecast['h1_momentum'], K, lambda s: True),
+        'objective_rank': select(candidates, lambda s: s.forecast[column], K, lambda s: True),
+    }
+    comparisons = {
+        name: metrics_for_selection(candidates, ranked, matching, labels, limit=K, hours=hours,
+                                    report_lead=target != '4h_net_up')
+        for name, ranked in rankings.items()
+    }
+    baseline = comparisons['surge_score']['precision_at_k']
+    measured = comparisons['objective_rank']['precision_at_k']
+    return {
+        'status': 'experimental_ranking', 'feature_version': FORECAST_VERSION,
+        'rankings': comparisons,
+        'precision_delta_vs_surge_score': measured - baseline if measured is not None and baseline is not None else None,
+        'precision_delta_95pct_day_bootstrap': paired_precision_interval(
+            rankings['surge_score'], rankings['objective_rank'], matching),
     }
 
 
@@ -194,7 +290,8 @@ def replay_signals(histories, start, end):
                 continue
             row = evaluate(market, data.views(t), btc, t, issues=data.issues(t))
             signals.append(Signal(t, market, row['components'],
-                                  row['replay_eligible_without_warning'], t + REPLAY_DELAY))
+                                  row['replay_eligible_without_warning'], t + REPLAY_DELAY,
+                                  forecast=row['forecast'], score=row['score']))
     return signals
 
 
@@ -209,7 +306,8 @@ def archived_signals(store, start, end):
             continue
         available = utc(row['available_at_utc']).timestamp()
         entry = max(t, math.ceil(available / STEP) * STEP)
-        signals.append(Signal(t, row['market'], row['components'], row['signal_eligible'], entry))
+        signals.append(Signal(t, row['market'], row['components'], row['signal_eligible'], entry,
+                              forecast=row.get('forecast'), issued=row.get('signal'), score=row.get('score')))
     return signals
 
 
@@ -244,12 +342,18 @@ def summarize(signals, labels, start, end, *, mode, markets, collection_errors=N
             results = label(group, *parameters)
             target_metrics[target] = {
                 variant: {
-                    'ranking': metrics(group, results, labels, VARIANTS[variant], hours=parameters[0]),
+                    'ranking': metrics(group, results, labels, VARIANTS[variant], hours=parameters[0],
+                                       report_lead=target != '4h_net_up'),
                     'threshold_alerts': metrics(group, results, labels, VARIANTS[variant],
-                                                hours=parameters[0], threshold=MIN_SIGNAL_SCORE),
+                                                hours=parameters[0], threshold=MIN_SIGNAL_SCORE,
+                                                recorded=mode == 'archived' and variant == 'baseline',
+                                                report_lead=target != '4h_net_up'),
                 }
                 for variant in dict.fromkeys(('baseline', selected))
             }
+            if target in FORECAST_TARGETS:
+                target_metrics[target]['forecast_comparison'] = forecast_comparison(
+                    group, results, labels, target, parameters[0])
         report[name] = {'start_utc': iso(a), 'end_utc': iso(b), 'targets': target_metrics}
     # A provisional cohort cannot justify updating the production weights.
     status = 'insufficient_data'
@@ -259,7 +363,7 @@ def summarize(signals, labels, start, end, *, mode, markets, collection_errors=N
             and len({s.t for s in signals}) >= .8 * (end - start) / HOUR):
         status = 'point_in_time' if mode == 'archived' else 'exploratory'
     return {
-        'schema_version': '2.0', 'status': status, 'mode': mode,
+        'schema_version': REPORT_VERSION, 'status': status, 'mode': mode,
         'generated_at_utc': datetime.now(UTC).isoformat(), 'start_utc': iso(start), 'end_utc': iso(end),
         'scheduled_hours': (end - start) // HOUR, 'observed_signal_hours': len({s.t for s in signals}),
         'holdout_observed_hours': pivot_hours, 'market_count': len(markets), 'markets': sorted(markets),
@@ -272,8 +376,13 @@ def summarize(signals, labels, start, end, *, mode, markets, collection_errors=N
         'historical_warning_available': mode == 'archived',
         'survivorship': ('observed hourly market universe including subsequently delisted markets'
                          if mode == 'archived' else 'unverified: explicit current-market sample, cannot cover delistings'),
-        'target_price_basis': 'next executable m15 open; earliest target hit uses OHLC high',
-        'rankings': 'top K eligible per hour; threshold_alerts additionally require the production score threshold',
+        'target_price_basis': ('next executable m15 open; surge targets use OHLC high; '
+                               '4h_net_up uses the horizon close after fees and slippage'),
+        'rankings': ('top K eligible per hour; threshold_alerts counts every production alert; '
+                     'forecast_comparison compares the same eligible subset at K'),
+        'alert_precision_key': 'precision',
+        'forecast_method': ('fixed before this replay; no parameters selected from holdout; '
+                            'UTC-day paired bootstrap intervals are descriptive'),
         'portfolio': ('K fixed sleeves, no overlapping positions in a market, m15 closing marks; '
                       'drawdown unavailable if an opened position has an unobserved path or exit'),
         'forecast_unit': 'one market-hour per target; repeated opportunities can refer to the same surge',
@@ -294,6 +403,6 @@ def run(store, end, days, *, markets=(), client=None):
     else:
         errors = {}
         signals = archived_signals(store, start, end)
-        labels = {m: {b.t: b for b in store.bars(m, 'm15', start, end)} for m in {s.market for s in signals}}
+        labels = {m: archived_label_bars(store, m, start, end) for m in {s.market for s in signals}}
     return summarize(signals, labels, start, end, mode='retrospective' if markets else 'archived',
                      markets=labels, collection_errors=errors)

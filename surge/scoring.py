@@ -4,6 +4,7 @@ from datetime import datetime
 from functools import lru_cache
 
 from collect import score as euler_score
+from surge.forecast import forecast_scores
 from surge.indicators import indicators, relative
 from surge.market import FRAMES, UTC, iso
 
@@ -164,6 +165,7 @@ def evaluate(market, views, btc_views, as_of, meta=None, ticker=None, errors=Non
     return {
         'market': market, 'name': (meta or {}).get('korean_name'), 'score': score,
         'points': points, 'components': components, 'euler_similarity': euler,
+        'forecast': forecast_scores(metrics) if reliable else None,
         'signal_eligible': eligible, 'replay_eligible_without_warning': hard_pass and market != 'KRW-EUL',
         'signal': eligible and score >= MIN_SIGNAL_SCORE, 'filters': filters,
         'price': spot.get('trade_price'), 'ticker_timestamp_ms': spot.get('timestamp'),
