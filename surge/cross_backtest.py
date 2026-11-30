@@ -3,7 +3,7 @@ import argparse,json,math,time
 from pathlib import Path
 from statistics import median
 from datetime import datetime,timezone
-from surge.cross_market import ASSETS,Client,STEP,iso,pair
+from surge.cross_market import ASSETS,Client,STEP,iso,pair,lead_scores
 
 HORIZONS={'1h_3pct':(4,.03),'4h_5pct':(16,.05),'24h_10pct':(96,.10),'24h_20pct':(96,.20)}
 LAG=STEP
@@ -47,7 +47,7 @@ def history(client,venue,asset,start,end):
 def feat(bars,t):
     # t is decision cutoff; all feature candles opened strictly before it.
     needed=[t-i*STEP for i in range(97,0,-1)]
-    if any(k not in bars for k in needed[-5:]): return None
+    if any(k not in bars for k in needed[-17:]): return None
     last=bars[needed[-1]][2]
     ret=last/bars[needed[-5]][2]-1
     groups=[needed[i:i+4] for i in range(1,97,4)]
@@ -87,11 +87,9 @@ def evaluate(data,start,end):
         for a,venues in data.items():
             if a=='BTC': continue
             l=feat(venues.get('upbit',{}),t);f=feat(venues.get('binance',{}),t)
-            if l is None or f is None or f[1] is None or l[1] is None or l[0]>=.05: continue
-            gap=(f[0]-b2[0])-(l[0]-b1[0])
-            score=gap+.01*min(3,max(0,f[1]-1))
-            domestic=(l[0]-b1[0])+.01*min(3,max(0,l[1]-1))
-            rows.append((a,score,domestic))
+            if l is None or f is None: continue
+            scores=lead_scores(l[0],l[1],f[0],f[1],b1[0],b2[0])
+            if scores is not None: rows.append((a,*scores))
         for key,(n,target) in HORIZONS.items():
             if t+LAG+n*STEP>end or len(rows)<K: continue
             ranked=sorted(rows,key=lambda r:(-r[1],r[0]))[:K]
@@ -140,7 +138,7 @@ def main():
             try: data[asset][v]=history(c,v,asset,start-97*STEP,end)
             except (OSError,RuntimeError,ValueError,TypeError,KeyError,IndexError) as e:
                 errors[asset+':'+v]=str(e)[:200]
-    report={'schema_version':'cross-backtest-0.2','status':'exploratory_retrospective',
+    report={'schema_version':'cross-backtest-0.3','status':'exploratory_retrospective',
         'start_utc':iso(start),'end_utc':iso(end),'days':a.days,'publication_lag_assumed_seconds':LAG,
         'round_trip_cost_assumed':COST,'metrics':evaluate(data,start,end),
         'coverage':{a:{v:len(rows) for v,rows in d.items()} for a,d in data.items()},'errors':errors,
