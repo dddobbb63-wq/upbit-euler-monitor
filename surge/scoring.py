@@ -4,7 +4,7 @@ from datetime import datetime
 from functools import lru_cache
 
 from collect import score as euler_score
-from surge.forecast import forecast_scores
+from surge.forecast import forecast_scores, reversal_setup
 from surge.indicators import indicators, relative
 from surge.market import FRAMES, UTC, iso
 
@@ -86,14 +86,30 @@ def apply_weights(components, weights=WEIGHTS):
 
 
 def market_warning(meta):
-    if meta is None:
+    """Trade designation and market surveillance flags have different meanings."""
+    metadata = meta or {}
+    event = metadata.get('market_event')
+    event = event if isinstance(event, dict) else {}
+    legacy = metadata.get('market_warning')
+    designation = event.get('warning')
+    if legacy == 'CAUTION':
+        designation = True
+    elif not isinstance(designation, bool):
+        designation = False if legacy == 'NONE' else None
+    caution = event.get('caution')
+    alerts = sorted(key for key, active in caution.items() if active is True) if isinstance(caution, dict) else []
+    return designation, alerts
+
+
+def downtrend_risk(week, month):
+    deviations = []
+    for frame, period in ((week, '20'), (month, '5')):
+        ema = frame.get('ema', {}).get(period)
+        if ema is not None:
+            deviations.append(max(0.0, 1 - frame['close'] / ema))
+    if not deviations:
         return None
-    event = meta.get('market_event')
-    if isinstance(event, dict):
-        return bool(event.get('warning') or any((event.get('caution') or {}).values())
-                    or meta.get('market_warning') == 'CAUTION')
-    legacy = meta.get('market_warning')
-    return legacy == 'CAUTION' if legacy in ('NONE', 'CAUTION') else None
+    return round(100 * sum(clip((d - .03) / .27) for d in deviations) / 2, 2)
 
 
 def evaluate(market, views, btc_views, as_of, meta=None, ticker=None, errors=None, issues=(),
@@ -107,21 +123,22 @@ def evaluate(market, views, btc_views, as_of, meta=None, ticker=None, errors=Non
     components['euler'] = euler / 100 if euler is not None else 0.0
     # Fixed, candle-only ranking keeps historical replay and live signals comparable.
     # Verified trades accompany the score as an independent confirmation.
-    score, points = apply_weights(components)
+    raw_score, points = apply_weights(components)
     h1, m15, day = (metrics[name] or {} for name in ('h1', 'm15', 'day'))
     week, month = (metrics[name] or {} for name in ('week', 'month'))
-    baselines = [week.get('ema', {}).get('20'), month.get('ema', {}).get('5')]
-    long_down = (all(x is not None for x in baselines)
-                 and week['close'] < baselines[0] * .97 and month['close'] < baselines[1] * .97)
+    risk_score = downtrend_risk(week if not quality['week']['api_error'] else {},
+                               month if not quality['month']['api_error'] else {})
+    penalty = round(.15 * (risk_score or 0), 2)
+    score = round(max(0, raw_score - penalty), 2)
     liquidity = day.get('median_value20')
     h1_bars = views['h1'].bars
     day_move = h1_bars[-1].close / h1_bars[-25].close - 1 if len(h1_bars) >= 25 else None
     chase = ((day_move or 0) >= .10 or (h1.get('return_1') or 0) >= .05
              or (m15.get('return_1') or 0) >= .03)
-    warning = market_warning(meta)
+    warning, market_alerts = market_warning(meta)
     reliable = not issues and all(not quality[name]['api_error'] and len(views[name].bars) >= minimum
                                   for name, minimum in {'h4': 41, 'h1': 41, 'm15': 41, 'day': 21}.items())
-    long_ready = (len(views['week'].bars) >= 12 and len(views['month'].bars) >= 6
+    long_ready = (len(views['week'].bars) >= 20 and len(views['month'].bars) >= 6
                   and not quality['week']['api_error'] and not quality['month']['api_error'])
     close = h1.get('close')
     resistances = [f.get('next_resistance') for f in (week, month)]
@@ -131,15 +148,19 @@ def evaluate(market, views, btc_views, as_of, meta=None, ticker=None, errors=Non
         'nearest_known_overhead': nearest, 'headroom_from_h1_close': nearest / close - 1 if nearest else None,
     }
     filters = {
-        'long_trend': 'insufficient' if not long_ready else 'downtrend' if long_down else 'pass',
+        'long_trend': 'insufficient' if not long_ready else 'downtrend' if risk_score else 'pass',
         'liquidity': 'insufficient' if liquidity is None else 'pass' if liquidity >= MIN_KRW_DAILY_VALUE else 'low',
         'market_warning': 'unknown' if warning is None else 'caution' if warning else 'pass',
         'chase': 'already_moved' if chase else 'pass' if day_move is not None else 'insufficient',
         'reliability': 'pass' if reliable else 'insufficient',
     }
-    hard_pass = all(filters[n] == 'pass' for n in ('long_trend', 'liquidity', 'chase', 'reliability'))
+    hard_pass = all(filters[n] == 'pass' for n in ('liquidity', 'chase', 'reliability'))
     eligible = market != 'KRW-EUL' and hard_pass and filters['market_warning'] == 'pass'
-    risks = [f'{name}:{status}' for name, status in filters.items() if status != 'pass']
+    risks = [f'{name}:{status}' for name, status in filters.items()
+             if name != 'market_warning' and status != 'pass']
+    if warning is not False:
+        risks.append('trade_designation:warning' if warning else 'trade_designation:unknown')
+    risks.extend(f'market_alert:{kind}' for kind in market_alerts)
     reasons = []
     for name in SHORT:
         f = metrics[name] or {}
@@ -165,7 +186,10 @@ def evaluate(market, views, btc_views, as_of, meta=None, ticker=None, errors=Non
     return {
         'market': market, 'name': (meta or {}).get('korean_name'), 'score': score,
         'points': points, 'components': components, 'euler_similarity': euler,
-        'forecast': forecast_scores(metrics) if reliable else None,
+        'raw_score': raw_score, 'risk_score': risk_score, 'risk_penalty': penalty,
+        'trade_warning': warning, 'market_alerts': market_alerts,
+        'forecast': forecast_scores(metrics, penalty) if reliable else None,
+        'reversal': reversal_setup(views, metrics) if reliable and long_ready else None,
         'signal_eligible': eligible, 'replay_eligible_without_warning': hard_pass and market != 'KRW-EUL',
         'signal': eligible and score >= MIN_SIGNAL_SCORE, 'filters': filters,
         'price': spot.get('trade_price'), 'ticker_timestamp_ms': spot.get('timestamp'),

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from collect import WATCH
 from surge import backtest
-from surge.forecast import FORECAST_VERSION, watch_lists
+from surge.forecast import DAY_TARGETS, FORECAST_VERSION, reversal_watch, watch_lists
 from surge.ingest import BASE_FRAMES, check_subframes, collect_frames, trade_flow
 from surge.market import Blocked, FRAMES, Store, UTC, Upbit, iso, utc
 from surge.scoring import WEIGHTS, evaluate
@@ -40,6 +40,8 @@ def refresh_summary(out, store, as_of):
         'schema_version': backtest.REPORT_VERSION, 'as_of_utc': iso(as_of), 'status': archived['status'],
         'archived': archived, 'retrospective_benchmark': benchmark,
         'independent_forecast_benchmark': previous.get('independent_forecast_benchmark'),
+        'staged_benchmark': previous.get('staged_benchmark'),
+        'extended_history_benchmark': previous.get('extended_history_benchmark'),
     })
 
 
@@ -71,7 +73,8 @@ def scan(client, store, out, as_of, trade_pages=8):
 
     rows = sorted((score(m) for m in markets), key=lambda row: (-row['score'], row['market']))
     forecast_markets = {row['market'] for picks in watch_lists(rows, backtest.K).values() for row in picks}
-    watch = sorted((WATCH & markets.keys()) | forecast_markets | {
+    reversal_markets = {row['market'] for row in reversal_watch(rows, backtest.K)}
+    watch = sorted((WATCH & markets.keys()) | forecast_markets | reversal_markets | {
         row['market'] for row in [r for r in rows if r['signal_eligible']][:12]
     })
     m5_errors = collect_frames(client, store, as_of, [(m, 'm5') for m in watch])
@@ -103,15 +106,19 @@ def scan(client, store, out, as_of, trade_pages=8):
     eligible = [r for r in rows if r['signal_eligible']]
     signals = [r for r in eligible if r['signal']]
     rankings = watch_lists(rows, backtest.K)
+    rebounds = reversal_watch(rows, backtest.K)
     report = {
-        'schema_version': '2.0', 'as_of_utc': iso(as_of), 'available_at_utc': available,
+        'schema_version': '2.1', 'as_of_utc': iso(as_of), 'available_at_utc': available,
         'market_observed_utc': iso(observed), 'market_count': len(markets), 'fresh_h1_count': fresh,
         'eligible_count': len(eligible), 'signal_count': len(signals),
         'verified_trade_count': sum(f['status'] == 'verified' for f in flows.values()),
         'weights': WEIGHTS, 'ticker_error': ticker_error, 'api_errors': {m: e for m, e in errors.items() if e},
         'signals': signals, 'top_eligible': eligible[:15],
         'forecast_watch': {'status': 'experimental_ranking', 'version': FORECAST_VERSION,
-                           'horizon_end_utc': iso(as_of + 4 * backtest.HOUR), 'rankings': rankings},
+                           'horizon_origin': 'confirmed_publication',
+                           'horizon_hours': {key: 24 if key in DAY_TARGETS else 4 for key in rankings},
+                           'rankings': rankings},
+        'reversal_watch': {'status': 'experimental_reversal', 'horizon_hours': 24, 'rankings': rebounds},
     }
     md = ['# Surge V2.0', '', f"- 완료 캔들 기준 {iso(as_of)}",
           f"- 신규 신호 {len(signals)}개 / 분석 대상 {len(markets)}개 / 적격 {len(eligible)}개",
@@ -124,7 +131,10 @@ def scan(client, store, out, as_of, trade_pages=8):
                   f"{', '.join(row['reasons']) or '—'} | {', '.join(risk) or '—'} |")
     md.extend(['', '## 실험 관찰 순위', '',
                f"- 4시간 +5% 후보 {', '.join(row['market'] for row in rankings['surge_4h']) or '없음'}",
-               f"- 4시간 비용 차감 후 상승 후보 {', '.join(row['market'] for row in rankings['net_up_4h']) or '없음'}",
+               f"- 4시간 비용 차감 후 상승 후보 {', '.join(row['market'] for row in rankings['net_up_4h']) or '없음'}"])
+    for key, goal in DAY_TARGETS.items():
+        md.append(f"- 24시간 +{goal:.0%} 후보 {', '.join(row['market'] for row in rankings[key]) or '없음'}")
+    md.extend([f"- 장기 하락 후 급반등 후보 {', '.join(row['market'] for row in rebounds) or '없음'}",
                '- 순위 점수는 검증 중인 우선순위입니다.', '',
                '전체 종목, 시간봉별 지표와 누락 사유는 surge_all_scores.json에서 확인할 수 있습니다.'])
     save_json(out / 'surge_latest.json', report)
@@ -174,13 +184,14 @@ def main():
     replay.add_argument('--days', type=int, choices=range(180, 366), default=180, metavar='180–365')
     replay.add_argument('--markets', nargs='+', default=(), help='Explicit KRW cohort for exploratory replay')
     replay.add_argument('--fetch', action='store_true', help='Fetch candle history for the named cohort')
+    replay.add_argument('--stage-sizes', nargs='+', type=int, help='Ascending prefix sizes for the ordered market cohort')
     args = parser.parse_args()
     if args.as_of is not None and args.as_of > datetime.now(UTC):
         parser.error('--as-of cannot be in the future')
     if args.command == 'scan' and args.as_of is not None:
         parser.error('scan uses the current hour; use backtest for historical cutoffs')
-    if args.command == 'backtest' and args.fetch and not args.markets:
-        parser.error('--fetch needs --markets; archived evaluation reuses the local store')
+    if args.command == 'backtest' and (args.fetch or args.stage_sizes) and not args.markets:
+        parser.error('--fetch and --stage-sizes need --markets')
     if args.command == 'backtest' and any(not m.startswith('KRW-') for m in args.markets):
         parser.error('--markets requires KRW market identifiers')
     as_of = FRAMES['h1'].floor(int((args.as_of or datetime.now(UTC)).timestamp()))
@@ -192,11 +203,17 @@ def main():
         elif args.command == 'scan':
             scan(Upbit(), store, args.output, as_of, args.trade_pages)
         else:
-            report = backtest.run(store, as_of, args.days, markets=args.markets, client=Upbit() if args.fetch else None)
+            client = Upbit() if args.fetch else None
             path = args.output / 'backtest_summary.json'
             previous = load_json(path)
+            if args.stage_sizes:
+                stages = backtest.run_stages(store, as_of, args.days, args.markets, args.stage_sizes, client)
+                previous['staged_benchmark'] = stages
+                report = stages[-1]['report']
+            else:
+                report = backtest.run(store, as_of, args.days, markets=args.markets, client=client)
+                previous['retrospective_benchmark' if args.markets else 'archived'] = report
             previous.update(schema_version=backtest.REPORT_VERSION, as_of_utc=iso(as_of), status=report['status'])
-            previous['retrospective_benchmark' if args.markets else 'archived'] = report
             save_json(path, previous)
             print(f'Backtest: {report["status"]}; {report["observed_signal_hours"]} observed decision hours')
     finally:

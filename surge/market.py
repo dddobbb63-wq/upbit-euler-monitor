@@ -189,6 +189,9 @@ class Store:
                 PRIMARY KEY (as_of, market)) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS universes (
                 as_of INTEGER PRIMARY KEY, payload TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS publications (
+                as_of INTEGER PRIMARY KEY, published_at TEXT NOT NULL,
+                source TEXT NOT NULL, reference TEXT NOT NULL);
         """)
 
     def close(self):
@@ -235,15 +238,36 @@ class Store:
         with self.db:
             self.db.execute('INSERT OR IGNORE INTO universes VALUES (?, ?)', (as_of, json.dumps(markets)))
 
+    @staticmethod
+    def score_records(as_of, rows):
+        keys = ('market', 'score', 'components', 'signal_eligible', 'signal', 'filters',
+                'last_closed_price', 'available_at_utc', 'forecast', 'reversal', 'risk_score', 'risk_penalty',
+                'trade_warning', 'market_alerts')
+        return [(as_of, row['market'], json.dumps(
+            {key: row[key] for key in keys if key in row},
+            ensure_ascii=False, allow_nan=False, separators=(',', ':')
+        )) for row in rows]
+
     def save_scores(self, as_of, rows):
         with self.db:
-            self.db.executemany('INSERT OR IGNORE INTO scores VALUES (?, ?, ?)', (
-                (as_of, row['market'], json.dumps({
-                    key: row[key] for key in ('market', 'score', 'components', 'signal_eligible', 'signal',
-                                              'filters', 'last_closed_price', 'available_at_utc', 'forecast')
-                }, ensure_ascii=False, allow_nan=False, separators=(',', ':')))
-                for row in rows
-            ))
+            self.db.executemany(
+                'INSERT OR IGNORE INTO scores SELECT ?, ?, ? '
+                'WHERE NOT EXISTS (SELECT 1 FROM publications WHERE as_of = ?)',
+                (record + (as_of,) for record in self.score_records(as_of, rows)),
+            )
+
+    def record_publication(self, as_of, rows, published_at, source, reference):
+        records = self.score_records(as_of, rows)
+        if not records or len({record[1] for record in records}) != len(records):
+            raise ValueError('Report must contain unique market rows')
+        with self.db:
+            event = self.db.execute('INSERT OR IGNORE INTO publications VALUES (?, ?, ?, ?)',
+                                    (as_of, published_at, source, reference))
+            if not event.rowcount:
+                return False
+            self.db.execute('DELETE FROM scores WHERE as_of=?', (as_of,))
+            self.db.executemany('INSERT INTO scores VALUES (?, ?, ?)', records)
+        return True
 
 
 def window(frame, as_of, bars, ranges, suspect=()):
