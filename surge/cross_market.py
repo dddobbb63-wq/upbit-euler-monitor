@@ -110,20 +110,30 @@ def fetch(client,venue,asset,end):
 def features(rows,end):
     by={r[0]:r for r in rows}
     expected=[end-i*STEP for i in range(97,0,-1)]
-    if any(t not in by for t in expected):
-        return {'status':'missing','reason':'noncontiguous_or_short','observed':len(rows)}
-    a=[by[t] for t in expected]
+    missing=[t for t in expected if t not in by]
+    # Every price comparison must use its exact time window; no forward fill.
+    recent=expected[-17:]
+    info={'observed':len(rows),'missing_24h_slots':len(missing),
+          'missing_recent_4h_slots':sum(t not in by for t in recent),
+          'last_observed_utc':iso(max(by)) if by else None}
+    if any(t not in by for t in recent):
+        return dict(info,status='missing',reason='recent_4h_gap_or_short')
+    a=[by[t] for t in recent]
     c=a[-1][1]
-    # Coinbase only reports base volume. Never substitute estimated quote volume.
-    col=3 if all(r[3] is not None for r in a) else 2
-    sums=[sum(r[col] for r in a[i:i+4]) for i in range(1,97,4)]
-    baseline=median(sums[:-1])
-    return {'status':'ok','observed':97,'last_close':c,
-            'return_15m':c/a[-2][1]-1,'return_1h':c/a[-5][1]-1,
-            'return_4h':c/a[-17][1]-1,
-            'prior_1h_return':a[-5][1]/a[-9][1]-1,
-            'volume_ratio_1h':sums[-1]/baseline if baseline>0 else None,
-            'volume_basis':'native_quote' if col==3 else 'base'}
+    # Older gaps do not invalidate the recent return. For turnover, use only
+    # complete, non-overlapping historical hours; require >=12 of 23.
+    col=3 if all(r[3] is not None for r in rows) else 2
+    groups=[expected[i:i+4] for i in range(1,97,4)]
+    sums=[sum(by[t][col] for t in g) for g in groups[:-1] if all(t in by for t in g)]
+    baseline=median(sums) if len(sums)>=12 else None
+    current=sum(by[t][col] for t in groups[-1])
+    return dict(info,status='ok',last_close=c,
+                return_15m=c/a[-2][1]-1,return_1h=c/a[-5][1]-1,
+                return_4h=c/a[-17][1]-1,
+                prior_1h_return=a[-5][1]/a[-9][1]-1,
+                volume_ratio_1h=current/baseline if baseline and baseline>0 else None,
+                volume_baseline_hours=len(sums),
+                volume_basis='native_quote' if col==3 else 'base')
 
 def compare(venue,local,foreign,local_btc,foreign_btc):
     if any(f.get('status')!='ok' for f in (local,foreign,local_btc,foreign_btc)):
@@ -164,10 +174,10 @@ def scan(client,end):
                            'median_overseas_relative_gap_1h':median(v['relative_return_gap_1h'] for v in overseas)})
     ranked.sort(key=lambda r:(-r['median_overseas_relative_gap_1h'],r['market']))
     coverage={v:sum(records[a][v]['features']['status']=='ok' for a in ASSETS) for v in VENUES}
-    return {'schema_version':'cross-market-0.1','status':'experimental_not_validated',
+    return {'schema_version':'cross-market-0.2','status':'experimental_not_validated',
             'as_of_utc':iso(end),'collection_started_utc':iso(start),'available_at_utc':iso(time.time()),
-            'coverage':coverage,'pilot_asset_count':len(ASSETS),'rankings':ranked,'records':records,
-            'notes':['Aligned completed 15m candles. Gaps excluded, not imputed.',
+            'coverage':coverage,'volume_coverage':{v:sum(records[a][v]['features'].get('volume_ratio_1h') is not None for a in ASSETS) for v in VENUES},'pilot_asset_count':len(ASSETS),'rankings':ranked,'records':records,
+            'notes':['Aligned completed 15m candles. Recent 4h must be contiguous; older incomplete volume hours excluded. No imputation.',
                      'Relative return gaps are contemporaneous observations, not evidence of predictive lead.',
                      'No conversion of USD/USDT into KRW; only Bithumb KRW price gap is computed.',
                      'Pilot symbol mappings require further identity review before expansion.',
@@ -185,6 +195,12 @@ def main():
     tmp.write_text(json.dumps(report,ensure_ascii=False,allow_nan=False,indent=2)+'\n',encoding='utf-8')
     tmp.replace(path)
     print('Cross-market coverage:',report['coverage'])
+    print('Volume baseline coverage:',report['volume_coverage'])
+    for asset, venues in report['records'].items():
+        for venue, row in venues.items():
+            f=row['features']
+            if f['status']!='ok' or f.get('volume_ratio_1h') is None:
+                print('Data quality:', asset, venue, {k:v for k,v in f.items() if k in ('status','reason','observed','missing_24h_slots','missing_recent_4h_slots','last_observed_utc','volume_baseline_hours')})
     if report['coverage']['upbit']==0 or not report['rankings']:
         raise SystemExit('Insufficient comparable overseas data; see artifact, do not publish as a valid signal')
 
