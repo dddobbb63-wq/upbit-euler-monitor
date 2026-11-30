@@ -65,9 +65,20 @@ def outcome(bars,t,n,target):
     # Target is intrabar high net of round-trip cost; not an executable profit claim.
     return int(max(bars[k][1] for k in window)/buy*(1-COST)-1>=target)
 
+def outcome_partial(bars,t,n,target):
+    """Known entry and observed high can prove a hit; incomplete misses stay unknown."""
+    entry=t+LAG
+    if entry not in bars: return None
+    window=[entry+i*STEP for i in range(n)]
+    highs=[bars[k][1] for k in window if k in bars]
+    if max(highs)/bars[entry][0]*(1-COST)-1>=target: return 1
+    return 0 if len(highs)==n else None
+
 def evaluate(data,start,end):
     metrics={key:{'hours':0,'selected':0,'hits':0,'universe_hits':0,'universe_n':0,'random_expected_hits':0.0,
-                  'domestic_hits':0,'domestic_selected':0} for key in HORIZONS}
+                  'domestic_hits':0,'domestic_selected':0, 'all_hours':0,'all_selected':0,
+                  'all_hits':0,'all_unknown':0,'all_domestic_hits':0,'all_domestic_unknown':0,
+                  'all_random_hits_lower':0.0,'all_random_hits_upper':0.0} for key in HORIZONS}
     for t in range(start,end,4*STEP):
         b1=feat(data.get('BTC',{}).get('upbit',{}),t)
         b2=feat(data.get('BTC',{}).get('binance',{}),t)
@@ -85,6 +96,16 @@ def evaluate(data,start,end):
             if t+LAG+n*STEP>end or len(rows)<K: continue
             ranked=sorted(rows,key=lambda r:(-r[1],r[0]))[:K]
             local=sorted(rows,key=lambda r:(-r[2],r[0]))[:K]
+            m=metrics[key]
+            partial={a:outcome_partial(data[a]['upbit'],t,n,target) for a,_,_ in rows}
+            m['all_hours']+=1
+            m['all_selected']+=K
+            m['all_hits']+=sum(partial[a]==1 for a,_,_ in ranked)
+            m['all_unknown']+=sum(partial[a] is None for a,_,_ in ranked)
+            m['all_domestic_hits']+=sum(partial[a]==1 for a,_,_ in local)
+            m['all_domestic_unknown']+=sum(partial[a] is None for a,_,_ in local)
+            m['all_random_hits_lower']+=K*sum(v==1 for v in partial.values())/len(partial)
+            m['all_random_hits_upper']+=K*sum(v!=0 for v in partial.values())/len(partial)
             labels={a:outcome(data[a]['upbit'],t,n,target) for a,_,_ in rows}
             # Do not re-rank based on future missing outcomes. Skip matched hour
             # if any universe label is unavailable, and disclose reduced coverage.
@@ -99,6 +120,11 @@ def evaluate(data,start,end):
         m['precision_at_3']=m['hits']/n if n else None
         m['domestic_precision_at_3']=m['domestic_hits']/n if n else None
         m['random_expected_precision_at_3']=m['random_expected_hits']/n if n else None
+        a=m['all_selected']
+        m['all_precision_bounds']=[m['all_hits']/a,(m['all_hits']+m['all_unknown'])/a] if a else None
+        m['all_domestic_precision_bounds']=[m['all_domestic_hits']/a,(m['all_domestic_hits']+m['all_domestic_unknown'])/a] if a else None
+        m['all_random_precision_bounds']=[m['all_random_hits_lower']/a,m['all_random_hits_upper']/a] if a else None
+        m['complete_case_hour_share']=m['hours']/m['all_hours'] if m['all_hours'] else None
     return metrics
 
 def main():
@@ -114,18 +140,18 @@ def main():
             try: data[asset][v]=history(c,v,asset,start-97*STEP,end)
             except (OSError,RuntimeError,ValueError,TypeError,KeyError,IndexError) as e:
                 errors[asset+':'+v]=str(e)[:200]
-    report={'schema_version':'cross-backtest-0.1','status':'exploratory_retrospective',
+    report={'schema_version':'cross-backtest-0.2','status':'exploratory_retrospective',
         'start_utc':iso(start),'end_utc':iso(end),'days':a.days,'publication_lag_assumed_seconds':LAG,
         'round_trip_cost_assumed':COST,'metrics':evaluate(data,start,end),
         'coverage':{a:{v:len(rows) for v,rows in d.items()} for a,d in data.items()},'errors':errors,
         'limitations':['Fixed present-day pilot cohort; survivorship and historical listing/notice bias.',
           'Retrospective candles with assumed lag, not actual published signals.',
           'Intrabar target hit does not guarantee executable fills. Overlapping horizons are correlated.',
-          'Matched hours with missing future candles excluded, potentially biased; no tuning or significance claim.',
+          'Complete-case results retained; all-selection bounds include missing labels without re-ranking. Bounds are not confidence intervals.',
           'Binance-only foreign benchmark; no funding, CVD, OI or on-chain historical claims.']}
     a.output.mkdir(parents=True,exist_ok=True)
     path=a.output/'cross_backtest.json';tmp=path.with_suffix('.tmp')
     tmp.write_text(json.dumps(report,indent=2,allow_nan=False)+'\n');tmp.replace(path)
     print('Cross-backtest metrics:',json.dumps(report['metrics']))
-    if not any(m['selected'] for m in report['metrics'].values()): raise SystemExit('No matched evaluable observations')
+    if not any(m['all_selected'] for m in report['metrics'].values()): raise SystemExit('No evaluable candidate selections')
 if __name__=='__main__': main()
