@@ -1,0 +1,770 @@
+{
+  "schema_version": "2.0",
+  "as_of_utc": "2026-11-30T13:00:00+00:00",
+  "status": "exploratory",
+  "retrospective_benchmark": {
+    "schema_version": "2.0",
+    "status": "exploratory",
+    "mode": "retrospective",
+    "generated_at_utc": "2026-11-30T13:57:30.325904+00:00",
+    "start_utc": "2026-06-03T13:00:00+00:00",
+    "end_utc": "2026-11-30T13:00:00+00:00",
+    "scheduled_hours": 4320,
+    "observed_signal_hours": 4320,
+    "holdout_observed_hours": 840,
+    "market_count": 6,
+    "markets": [
+      "KRW-ADA",
+      "KRW-BTC",
+      "KRW-DOGE",
+      "KRW-ETH",
+      "KRW-SOL",
+      "KRW-XRP"
+    ],
+    "selection": {
+      "objective": "validation precision@K for 4h / +5%",
+      "variant": "baseline",
+      "candidate_weights": {
+        "volume": 25,
+        "trend": 20,
+        "accumulation": 20,
+        "compression": 15,
+        "euler": 10,
+        "relative": 10
+      },
+      "production_weights": {
+        "volume": 25,
+        "trend": 20,
+        "accumulation": 20,
+        "compression": 15,
+        "euler": 10,
+        "relative": 10
+      },
+      "validation_comparison": {
+        "baseline": {
+          "precision_at_k": 0.003372681281618887,
+          "recall": 0.6666666666666666,
+          "false_positive_rate": 0.5704633204633205,
+          "false_discovery_rate": 0.9966273187183811,
+          "max_drawdown": null,
+          "portfolio_entries": null,
+          "mean_net_return": -0.003594975452123112,
+          "mean_lead_minutes_upper_bound": 176.25,
+          "signals_issued": 2385,
+          "unlabelled_signals": 13,
+          "labelled_signals": 2372,
+          "opportunities": 4200,
+          "labelled_opportunities": 4156,
+          "positives": 12,
+          "negatives": 4144,
+          "true_positives": 8,
+          "false_positives": 2364
+        },
+        "earlier_compression": {
+          "precision_at_k": 0.003374103753690426,
+          "recall": 0.6666666666666666,
+          "false_positive_rate": 0.5702220077220077,
+          "false_discovery_rate": 0.9966258962463096,
+          "max_drawdown": null,
+          "portfolio_entries": null,
+          "mean_net_return": -0.003568824713975623,
+          "mean_lead_minutes_upper_bound": 176.25,
+          "signals_issued": 2385,
+          "unlabelled_signals": 14,
+          "labelled_signals": 2371,
+          "opportunities": 4200,
+          "labelled_opportunities": 4156,
+          "positives": 12,
+          "negatives": 4144,
+          "true_positives": 8,
+          "false_positives": 2363
+        },
+        "stronger_trend": {
+          "precision_at_k": 0.0029523407844791226,
+          "recall": 0.5833333333333334,
+          "false_positive_rate": 0.5704633204633205,
+          "false_discovery_rate": 0.9970476592155209,
+          "max_drawdown": null,
+          "portfolio_entries": null,
+          "mean_net_return": -0.00363060414086963,
+          "mean_lead_minutes_upper_bound": 180.0,
+          "signals_issued": 2385,
+          "unlabelled_signals": 14,
+          "labelled_signals": 2371,
+          "opportunities": 4200,
+          "labelled_opportunities": 4156,
+          "positives": 12,
+          "negatives": 4144,
+          "true_positives": 7,
+          "false_positives": 2364
+        }
+      }
+    },
+    "configuration": {
+      "k": 3,
+      "score_threshold": 55,
+      "fee_per_side": 0.0005,
+      "slippage_per_side": 0.001,
+      "replay_entry_delay_minutes": 30,
+      "purge_hours_per_split": 24
+    },
+    "historical_warning_available": false,
+    "survivorship": "unverified: explicit current-market sample, cannot cover delistings",
+    "target_price_basis": "next executable m15 open; earliest target hit uses OHLC high",
+    "rankings": "top K eligible per hour; threshold_alerts additionally require the production score threshold",
+    "portfolio": "K equal fixed capital sleeves; no overlapping positions in the same market; m15 closing marks",
+    "forecast_unit": "one market-hour per target; repeated opportunities can refer to the same surge",
+    "excluded_labels": "missing entry or intervening m15 candles; no negative imputation",
+    "collection_errors": {},
+    "splits": {
+      "development": {
+        "start_utc": "2026-06-03T13:00:00+00:00",
+        "end_utc": "2026-09-19T13:00:00+00:00",
+        "targets": {
+          "1h_3pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0016313213703099511,
+                "recall": 0.1,
+                "false_positive_rate": 0.14359455654622244,
+                "false_discovery_rate": 0.99836867862969,
+                "max_drawdown": 0.8561673996778824,
+                "portfolio_entries": 1839,
+                "mean_net_return": -0.0031425371057876655,
+                "mean_lead_minutes_upper_bound": 60.0,
+                "signals_issued": 1839,
+                "unlabelled_signals": 0,
+                "labelled_signals": 1839,
+                "opportunities": 12840,
+                "labelled_opportunities": 12816,
+                "positives": 30,
+                "negatives": 12786,
+                "true_positives": 3,
+                "false_positives": 1836
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0007038948850305022,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.012905731699938583,
+                "portfolio_entries": 9,
+                "mean_net_return": -0.0031808308094208623,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 9,
+                "unlabelled_signals": 0,
+                "labelled_signals": 9,
+                "opportunities": 12840,
+                "labelled_opportunities": 12816,
+                "positives": 30,
+                "negatives": 12786,
+                "true_positives": 0,
+                "false_positives": 9
+              }
+            }
+          },
+          "4h_5pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.009787928221859706,
+                "recall": 0.12244897959183673,
+                "false_positive_rate": 0.14390706495969655,
+                "false_discovery_rate": 0.9902120717781403,
+                "max_drawdown": 0.4212931260290034,
+                "portfolio_entries": 462,
+                "mean_net_return": -0.002934739877885976,
+                "mean_lead_minutes_upper_bound": 184.16666666666666,
+                "signals_issued": 1839,
+                "unlabelled_signals": 0,
+                "labelled_signals": 1839,
+                "opportunities": 12840,
+                "labelled_opportunities": 12801,
+                "positives": 147,
+                "negatives": 12654,
+                "true_positives": 18,
+                "false_positives": 1821
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0007112375533428165,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.011461771676453236,
+                "portfolio_entries": 9,
+                "mean_net_return": -0.0014905151599810108,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 9,
+                "unlabelled_signals": 0,
+                "labelled_signals": 9,
+                "opportunities": 12840,
+                "labelled_opportunities": 12801,
+                "positives": 147,
+                "negatives": 12654,
+                "true_positives": 0,
+                "false_positives": 9
+              }
+            }
+          },
+          "12h_10pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.1454099786510635,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.2624424118196953,
+                "portfolio_entries": 156,
+                "mean_net_return": -0.0027396721050396353,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 1839,
+                "unlabelled_signals": 0,
+                "labelled_signals": 1839,
+                "opportunities": 12840,
+                "labelled_opportunities": 12761,
+                "positives": 114,
+                "negatives": 12647,
+                "true_positives": 0,
+                "false_positives": 1839
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0007116312168893809,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.015587939191690103,
+                "portfolio_entries": 7,
+                "mean_net_return": 0.010203911858455372,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 9,
+                "unlabelled_signals": 0,
+                "labelled_signals": 9,
+                "opportunities": 12840,
+                "labelled_opportunities": 12761,
+                "positives": 114,
+                "negatives": 12647,
+                "true_positives": 0,
+                "false_positives": 9
+              }
+            }
+          },
+          "24h_20pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.14537549407114625,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.20231184635181276,
+                "portfolio_entries": 78,
+                "mean_net_return": -0.0022345805411789392,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 1839,
+                "unlabelled_signals": 0,
+                "labelled_signals": 1839,
+                "opportunities": 12840,
+                "labelled_opportunities": 12701,
+                "positives": 51,
+                "negatives": 12650,
+                "true_positives": 0,
+                "false_positives": 1839
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0007114624505928853,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.028963015194392372,
+                "portfolio_entries": 6,
+                "mean_net_return": -0.0004177713322127809,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 9,
+                "unlabelled_signals": 0,
+                "labelled_signals": 9,
+                "opportunities": 12840,
+                "labelled_opportunities": 12701,
+                "positives": 51,
+                "negatives": 12650,
+                "true_positives": 0,
+                "false_positives": 9
+              }
+            }
+          },
+          "24h_50pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": null,
+                "false_positive_rate": 0.1447917486812062,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.20231184635181276,
+                "portfolio_entries": 78,
+                "mean_net_return": -0.0022345805411789392,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 1839,
+                "unlabelled_signals": 0,
+                "labelled_signals": 1839,
+                "opportunities": 12840,
+                "labelled_opportunities": 12701,
+                "positives": 0,
+                "negatives": 12701,
+                "true_positives": 0,
+                "false_positives": 1839
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": null,
+                "false_positive_rate": 0.000708605621604598,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.028963015194392372,
+                "portfolio_entries": 6,
+                "mean_net_return": -0.0004177713322127809,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 9,
+                "unlabelled_signals": 0,
+                "labelled_signals": 9,
+                "opportunities": 12840,
+                "labelled_opportunities": 12701,
+                "positives": 0,
+                "negatives": 12701,
+                "true_positives": 0,
+                "false_positives": 9
+              }
+            }
+          }
+        }
+      },
+      "validation": {
+        "start_utc": "2026-09-19T13:00:00+00:00",
+        "end_utc": "2026-10-25T13:00:00+00:00",
+        "targets": {
+          "1h_3pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.00041999160016799666,
+                "recall": 1.0,
+                "false_positive_rate": 0.5703330936975797,
+                "false_discovery_rate": 0.999580008399832,
+                "max_drawdown": 0.9098804154612847,
+                "portfolio_entries": 2381,
+                "mean_net_return": -0.0030131373803236445,
+                "mean_lead_minutes_upper_bound": 45.0,
+                "signals_issued": 2385,
+                "unlabelled_signals": 4,
+                "labelled_signals": 2381,
+                "opportunities": 4200,
+                "labelled_opportunities": 4174,
+                "positives": 1,
+                "negatives": 4173,
+                "true_positives": 1,
+                "false_positives": 2380
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.002156721782890007,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.014379689941455664,
+                "portfolio_entries": 9,
+                "mean_net_return": -0.004839010630735441,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 9,
+                "unlabelled_signals": 0,
+                "labelled_signals": 9,
+                "opportunities": 4200,
+                "labelled_opportunities": 4174,
+                "positives": 1,
+                "negatives": 4173,
+                "true_positives": 0,
+                "false_positives": 9
+              }
+            }
+          },
+          "4h_5pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.003372681281618887,
+                "recall": 0.6666666666666666,
+                "false_positive_rate": 0.5704633204633205,
+                "false_discovery_rate": 0.9966273187183811,
+                "max_drawdown": 0.5112625045926023,
+                "portfolio_entries": 597,
+                "mean_net_return": -0.003594975452123112,
+                "mean_lead_minutes_upper_bound": 176.25,
+                "signals_issued": 2385,
+                "unlabelled_signals": 13,
+                "labelled_signals": 2372,
+                "opportunities": 4200,
+                "labelled_opportunities": 4156,
+                "positives": 12,
+                "negatives": 4144,
+                "true_positives": 8,
+                "false_positives": 2364
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.002171814671814672,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.024675537653621293,
+                "portfolio_entries": 9,
+                "mean_net_return": -0.004928367682708028,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 9,
+                "unlabelled_signals": 0,
+                "labelled_signals": 9,
+                "opportunities": 4200,
+                "labelled_opportunities": 4156,
+                "positives": 12,
+                "negatives": 4144,
+                "true_positives": 0,
+                "false_positives": 9
+              }
+            }
+          },
+          "12h_10pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.570871894788115,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.3238283121644979,
+                "portfolio_entries": 198,
+                "mean_net_return": -0.005058977958664532,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 2385,
+                "unlabelled_signals": 41,
+                "labelled_signals": 2344,
+                "opportunities": 4200,
+                "labelled_opportunities": 4108,
+                "positives": 2,
+                "negatives": 4106,
+                "true_positives": 0,
+                "false_positives": 2344
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.00219191427179737,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.052200480665233084,
+                "portfolio_entries": 9,
+                "mean_net_return": -0.011895345744660458,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 9,
+                "unlabelled_signals": 0,
+                "labelled_signals": 9,
+                "opportunities": 4200,
+                "labelled_opportunities": 4108,
+                "positives": 2,
+                "negatives": 4106,
+                "true_positives": 0,
+                "false_positives": 9
+              }
+            }
+          },
+          "24h_20pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": null,
+                "false_positive_rate": 0.5690936106983655,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.2583167452765186,
+                "portfolio_entries": 99,
+                "mean_net_return": -0.007065481376370912,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 2385,
+                "unlabelled_signals": 87,
+                "labelled_signals": 2298,
+                "opportunities": 4200,
+                "labelled_opportunities": 4038,
+                "positives": 0,
+                "negatives": 4038,
+                "true_positives": 0,
+                "false_positives": 2298
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": null,
+                "false_positive_rate": 0.002228826151560178,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.07091275642582662,
+                "portfolio_entries": 8,
+                "mean_net_return": -0.019593018661573418,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 9,
+                "unlabelled_signals": 0,
+                "labelled_signals": 9,
+                "opportunities": 4200,
+                "labelled_opportunities": 4038,
+                "positives": 0,
+                "negatives": 4038,
+                "true_positives": 0,
+                "false_positives": 9
+              }
+            }
+          },
+          "24h_50pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": null,
+                "false_positive_rate": 0.5690936106983655,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.2583167452765186,
+                "portfolio_entries": 99,
+                "mean_net_return": -0.007065481376370912,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 2385,
+                "unlabelled_signals": 87,
+                "labelled_signals": 2298,
+                "opportunities": 4200,
+                "labelled_opportunities": 4038,
+                "positives": 0,
+                "negatives": 4038,
+                "true_positives": 0,
+                "false_positives": 2298
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": null,
+                "false_positive_rate": 0.002228826151560178,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.07091275642582662,
+                "portfolio_entries": 8,
+                "mean_net_return": -0.019593018661573418,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 9,
+                "unlabelled_signals": 0,
+                "labelled_signals": 9,
+                "opportunities": 4200,
+                "labelled_opportunities": 4038,
+                "positives": 0,
+                "negatives": 4038,
+                "true_positives": 0,
+                "false_positives": 9
+              }
+            }
+          }
+        }
+      },
+      "holdout": {
+        "start_utc": "2026-10-25T13:00:00+00:00",
+        "end_utc": "2026-11-30T13:00:00+00:00",
+        "targets": {
+          "1h_3pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.11746336776363199,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.38784027406803634,
+                "portfolio_entries": 489,
+                "mean_net_return": -0.0029226169436932597,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 489,
+                "unlabelled_signals": 0,
+                "labelled_signals": 489,
+                "opportunities": 4200,
+                "labelled_opportunities": 4175,
+                "positives": 12,
+                "negatives": 4163,
+                "true_positives": 0,
+                "false_positives": 489
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.00048042277203939464,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.004151609521545363,
+                "portfolio_entries": 2,
+                "mean_net_return": 0.0017073461459761186,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 2,
+                "unlabelled_signals": 0,
+                "labelled_signals": 2,
+                "opportunities": 4200,
+                "labelled_opportunities": 4175,
+                "positives": 12,
+                "negatives": 4163,
+                "true_positives": 0,
+                "false_positives": 2
+              }
+            }
+          },
+          "4h_5pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.11883353584447144,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.1541226458978393,
+                "portfolio_entries": 123,
+                "mean_net_return": -0.0037499346818224365,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 489,
+                "unlabelled_signals": 0,
+                "labelled_signals": 489,
+                "opportunities": 4200,
+                "labelled_opportunities": 4154,
+                "positives": 39,
+                "negatives": 4115,
+                "true_positives": 0,
+                "false_positives": 489
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0004860267314702309,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.0031582509931689096,
+                "portfolio_entries": 1,
+                "mean_net_return": 0.011247416109271102,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 2,
+                "unlabelled_signals": 0,
+                "labelled_signals": 2,
+                "opportunities": 4200,
+                "labelled_opportunities": 4154,
+                "positives": 39,
+                "negatives": 4115,
+                "true_positives": 0,
+                "false_positives": 2
+              }
+            }
+          },
+          "12h_10pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.11935562606785453,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.09476084397701123,
+                "portfolio_entries": 41,
+                "mean_net_return": -0.005764243263154027,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 489,
+                "unlabelled_signals": 0,
+                "labelled_signals": 489,
+                "opportunities": 4200,
+                "labelled_opportunities": 4098,
+                "positives": 1,
+                "negatives": 4097,
+                "true_positives": 0,
+                "false_positives": 489
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": 0.0,
+                "false_positive_rate": 0.000488162069807176,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.006276854224163242,
+                "portfolio_entries": 1,
+                "mean_net_return": 0.011247416109271102,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 2,
+                "unlabelled_signals": 0,
+                "labelled_signals": 2,
+                "opportunities": 4200,
+                "labelled_opportunities": 4098,
+                "positives": 1,
+                "negatives": 4097,
+                "true_positives": 0,
+                "false_positives": 2
+              }
+            }
+          },
+          "24h_20pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": null,
+                "false_positive_rate": 0.1218236173393124,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.09439770915246004,
+                "portfolio_entries": 22,
+                "mean_net_return": -0.008071166803209925,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 489,
+                "unlabelled_signals": 0,
+                "labelled_signals": 489,
+                "opportunities": 4200,
+                "labelled_opportunities": 4014,
+                "positives": 0,
+                "negatives": 4014,
+                "true_positives": 0,
+                "false_positives": 489
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": null,
+                "false_positive_rate": 0.0004982561036372695,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.006276854224163242,
+                "portfolio_entries": 1,
+                "mean_net_return": -0.007653567573876696,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 2,
+                "unlabelled_signals": 0,
+                "labelled_signals": 2,
+                "opportunities": 4200,
+                "labelled_opportunities": 4014,
+                "positives": 0,
+                "negatives": 4014,
+                "true_positives": 0,
+                "false_positives": 2
+              }
+            }
+          },
+          "24h_50pct": {
+            "baseline": {
+              "ranking": {
+                "precision_at_k": 0.0,
+                "recall": null,
+                "false_positive_rate": 0.1218236173393124,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.09439770915246004,
+                "portfolio_entries": 22,
+                "mean_net_return": -0.008071166803209925,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 489,
+                "unlabelled_signals": 0,
+                "labelled_signals": 489,
+                "opportunities": 4200,
+                "labelled_opportunities": 4014,
+                "positives": 0,
+                "negatives": 4014,
+                "true_positives": 0,
+                "false_positives": 489
+              },
+              "threshold_alerts": {
+                "precision_at_k": 0.0,
+                "recall": null,
+                "false_positive_rate": 0.0004982561036372695,
+                "false_discovery_rate": 1.0,
+                "max_drawdown": 0.006276854224163242,
+                "portfolio_entries": 1,
+                "mean_net_return": -0.007653567573876696,
+                "mean_lead_minutes_upper_bound": null,
+                "signals_issued": 2,
+                "unlabelled_signals": 0,
+                "labelled_signals": 2,
+                "opportunities": 4200,
+                "labelled_opportunities": 4014,
+                "positives": 0,
+                "negatives": 4014,
+                "true_positives": 0,
+                "false_positives": 2
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
