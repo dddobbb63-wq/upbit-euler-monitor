@@ -1,0 +1,41 @@
+name: Cross-market research pilot
+on:
+  pull_request:
+    paths:
+      - 'surge/cross_market.py'
+      - 'tests/test_cross_market.py'
+      - '.github/workflows/cross-market.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -v
+  pilot:
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.cross_market
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-market-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/cross_latest.json
+          retention-days: 90
+          if-no-files-found: warn
