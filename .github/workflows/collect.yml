@@ -1,0 +1,35 @@
+name: Upbit hourly scan
+on:
+  schedule:
+    - cron: '20 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: euler-upbit-monitor
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Collect and score
+        run: python collect.py
+      - name: Save raw snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upbit-${{ github.run_id }}
+          path: output/
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Publish fresh report
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add output/latest.json output/latest.md output/all_scores.json
+          git diff --cached --quiet || (git commit -m 'Update hourly Upbit scan' && git push)
