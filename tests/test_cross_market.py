@@ -19,7 +19,17 @@ class CrossMarketTests(unittest.TestCase):
             normalize('upbit',[{'market':'KRW-ETH'}],END,'KRW-BTC')
     def test_gaps_not_filled(self):
         data=bars()
-        self.assertEqual(features(data[:20]+data[21:],END)['status'],'missing')
+        self.assertEqual(features(data[:-3]+data[-2:],END)['status'],'missing')
+        f=features(data[:20]+data[21:],END)
+        self.assertEqual(f['status'],'ok')
+        self.assertEqual(f['missing_24h_slots'],1)
+        self.assertEqual(f['volume_baseline_hours'],22)
+        self.assertEqual(f['volume_ratio_1h'],1)
+    def test_insufficient_volume_baseline(self):
+        f=features(bars()[-17:],END)
+        self.assertEqual(f['status'],'ok')
+        self.assertIsNone(f['volume_ratio_1h'])
+        self.assertEqual(f['volume_baseline_hours'],3)
     def test_volume_ratio(self):
         f=features(bars(growth=5),END)
         self.assertEqual(f['status'],'ok')
