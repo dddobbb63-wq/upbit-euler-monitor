@@ -10,10 +10,15 @@ on:
       - 'tests/test_derivatives_venues.py'
       - 'surge/okx_flow.py'
       - 'tests/test_okx_flow.py'
+      - 'surge/oi_history.py'
+      - 'tests/test_oi_history.py'
       - '.github/workflows/cross-market.yml'
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: cross-research-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
+  cancel-in-progress: false
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -58,6 +63,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Restore research OI history
+        uses: actions/cache/restore@v4
+        with:
+          path: .cross-state/oi.sqlite3
+          key: cross-oi-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: cross-oi-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}-
       - name: Collect Binance futures (optional venue)
         id: binance_futures
         continue-on-error: true
@@ -66,6 +77,15 @@ jobs:
         id: alternatives
         continue-on-error: true
         run: python -m surge.derivatives_venues
+      - name: Update OKX observation history
+        if: steps.alternatives.outcome == 'success'
+        run: python -m surge.oi_history
+      - name: Save research OI history
+        if: steps.alternatives.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: .cross-state/oi.sqlite3
+          key: cross-oi-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Require actual OI from at least one venue
         run: |
           python - <<'PY'
@@ -88,6 +108,9 @@ jobs:
           path: |
             cross-output/futures_latest.json
             cross-output/derivatives_venues.json
+            cross-output/okx_oi_changes.json
+            .cross-state/oi.sqlite3
+          include-hidden-files: true
           retention-days: 90
           if-no-files-found: warn
 
