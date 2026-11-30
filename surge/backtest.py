@@ -105,15 +105,16 @@ def outcome(bars, signal, hours, target):
     return Outcome(signal.entry, end, entry, net_return(entry, bar.close), False)
 
 
-def max_drawdown(picks, labels):
+def max_drawdown(picks, labels, hours):
     """Equal sleeves, at most K simultaneous picks, with 15-minute closing marks."""
-    if not picks:
-        return None, 0
     queue = defaultdict(list)
     for signal, result in picks:
-        queue[result.entry].append((signal, result))
+        if signal.entry < signal.t + hours * HOUR and signal.entry in labels.get(signal.market, {}):
+            queue[signal.entry].append((signal, result))
+    if not queue:
+        return None, 0
     start = min(queue)
-    end = max(result.exit for _, result in picks)
+    end = max(signal.t + hours * HOUR for intents in queue.values() for signal, _ in intents)
     sleeves = [[1 / K, None] for _ in range(K)]
     peak, drawdown, executed = 1.0, 0.0, 0
     for t in range(start, end + STEP, STEP):
@@ -139,24 +140,28 @@ def max_drawdown(picks, labels):
             sleeve = next((s for s in sleeves if s[1] is None), None)
             if sleeve is None:
                 break
+            # Entry is selected without knowing whether its future path is observed.
+            # Report no drawdown if a position would have an unobservable mark or exit.
+            if result is None:
+                return None, None
             sleeve[1] = (signal, result)
             active_markets.add(signal.market)
             executed += 1
     return drawdown, executed
 
 
-def metrics(signals, results, labels, weights, with_portfolio=True, threshold=None):
+def metrics(signals, results, labels, weights, *, hours=1, with_portfolio=True, threshold=None):
     ranked = defaultdict(list)
     for signal in signals:
         if signal.eligible:
             score = apply_weights(signal.components, weights)[0]
             if threshold is None or score >= threshold:
                 ranked[signal.t].append((score, signal))
-    picks, total_alerts = [], 0
+    intents, picks = [], []
     for group in ranked.values():
         for _, signal in sorted(group, key=lambda item: (-item[0], item[1].market))[:K]:
-            total_alerts += 1
             result = results.get((signal.t, signal.market))
+            intents.append((signal, result))
             if result:
                 picks.append((signal, result))
     tp = sum(result.hit for _, result in picks)
@@ -164,7 +169,7 @@ def metrics(signals, results, labels, weights, with_portfolio=True, threshold=No
     positives = sum(res.hit for res in results.values())
     negatives = len(results) - positives
     lead = [(r.exit - s.t) / 60 for s, r in picks if r.hit]
-    mdd, executions = max_drawdown(picks, labels) if with_portfolio else (None, None)
+    mdd, executions = max_drawdown(intents, labels, hours) if with_portfolio else (None, None)
     return {
         'precision_at_k': tp / len(picks) if picks else None,
         'recall': tp / positives if positives else None,
@@ -173,7 +178,7 @@ def metrics(signals, results, labels, weights, with_portfolio=True, threshold=No
         'max_drawdown': mdd, 'portfolio_entries': executions,
         'mean_net_return': mean(r.net_return for _, r in picks) if picks else None,
         'mean_lead_minutes_upper_bound': mean(lead) if lead else None,
-        'signals_issued': total_alerts, 'unlabelled_signals': total_alerts - len(picks),
+        'signals_issued': len(intents), 'unlabelled_signals': len(intents) - len(picks),
         'labelled_signals': len(picks), 'opportunities': len(signals),
         'labelled_opportunities': len(results), 'positives': positives, 'negatives': negatives,
         'true_positives': tp, 'false_positives': fp,
@@ -239,8 +244,9 @@ def summarize(signals, labels, start, end, *, mode, markets, collection_errors=N
             results = label(group, *parameters)
             target_metrics[target] = {
                 variant: {
-                    'ranking': metrics(group, results, labels, VARIANTS[variant]),
-                    'threshold_alerts': metrics(group, results, labels, VARIANTS[variant], threshold=MIN_SIGNAL_SCORE),
+                    'ranking': metrics(group, results, labels, VARIANTS[variant], hours=parameters[0]),
+                    'threshold_alerts': metrics(group, results, labels, VARIANTS[variant],
+                                                hours=parameters[0], threshold=MIN_SIGNAL_SCORE),
                 }
                 for variant in dict.fromkeys(('baseline', selected))
             }
@@ -268,7 +274,8 @@ def summarize(signals, labels, start, end, *, mode, markets, collection_errors=N
                          if mode == 'archived' else 'unverified: explicit current-market sample, cannot cover delistings'),
         'target_price_basis': 'next executable m15 open; earliest target hit uses OHLC high',
         'rankings': 'top K eligible per hour; threshold_alerts additionally require the production score threshold',
-        'portfolio': 'K equal fixed capital sleeves; no overlapping positions in the same market; m15 closing marks',
+        'portfolio': ('K fixed sleeves, no overlapping positions in a market, m15 closing marks; '
+                      'drawdown unavailable if an opened position has an unobserved path or exit'),
         'forecast_unit': 'one market-hour per target; repeated opportunities can refer to the same surge',
         'excluded_labels': 'missing entry or intervening m15 candles; no negative imputation',
         'collection_errors': collection_errors or {}, 'splits': report,

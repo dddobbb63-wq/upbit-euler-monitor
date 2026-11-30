@@ -83,6 +83,15 @@ class CandlesTest(unittest.TestCase):
             self.assertEqual(store.window('KRW-TEST', 'h1', window_end).quality['contiguous'], 200)
             store.close()
 
+    def test_positive_volume_with_rounded_zero_notional(self):
+        row = wire(Candle(AS_OF - 900, .000412, .000412, .000412, .000412, 9e-8, 0))
+        parsed = Candle.read(row, FRAMES['m15'], 'KRW-TEST')
+        self.assertEqual(parsed.value, 0)
+        sample = [Candle(parsed.t + i * 900, parsed.open, parsed.high, parsed.low, parsed.close,
+                         parsed.volume, parsed.value) for i in range(61)]
+        self.assertIsNone(indicators(sample)['rvol20'])
+        self.assertIsNone(euler_similarity(sample, AS_OF))
+
     def test_api_partial_rows_do_not_certify_gaps(self):
         class Client:
             def get(self, *args, **kwargs):
@@ -219,6 +228,14 @@ class ReplayTest(unittest.TestCase):
         labelled = {(signal.t, signal.market): outcome(bars, signal, 1, .03)}
         self.assertEqual(metrics([signal], labelled, {signal.market: bars}, WEIGHTS)['precision_at_k'], 1)
         self.assertEqual(metrics([signal], labelled, {signal.market: bars}, WEIGHTS, threshold=55)['signals_issued'], 0)
+
+    def test_drawdown_censors_a_position_only_after_valid_entry(self):
+        signal = Signal(AS_OF, 'KRW-TEST', dict.fromkeys(WEIGHTS, .6), True, AS_OF + 1800)
+        bars = {signal.entry: bar(signal.entry)}
+        result = metrics([signal], {}, {signal.market: bars}, WEIGHTS, hours=4)
+        self.assertEqual(result['unlabelled_signals'], 1)
+        self.assertIsNone(result['max_drawdown'])
+        self.assertIsNone(result['portfolio_entries'])
 
     def test_empty_archive_summary(self):
         result = summarize([], {}, AS_OF - 180 * 86400, AS_OF, mode='archived', markets=[])

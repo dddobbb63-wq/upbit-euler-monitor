@@ -156,8 +156,10 @@ class Candle:
             'candle_acc_trade_volume', 'candle_acc_trade_price',
         ))
         o, h, lo, c, v, q = values
+        # Tiny fills may report positive base volume and zero rounded KRW value.
         if (row.get('market') != market or frame.floor(t) != t
-                or not all(math.isfinite(x) and x > 0 for x in values)
+                or not all(math.isfinite(x) and x > 0 for x in (o, h, lo, c, v))
+                or not math.isfinite(q) or q < 0
                 or lo > min(o, c) or h < max(o, c)):
             raise ValueError(f'Invalid {market} candle at {iso(t)}')
         return cls(t, o, h, lo, c, v, q)

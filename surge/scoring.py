@@ -33,7 +33,7 @@ def frame_features(name, bars):
 
 
 def euler_similarity(bars, as_of):
-    if len(bars) < 61 or as_of < EULER_AVAILABLE:
+    if len(bars) < 61 or as_of < EULER_AVAILABLE or any(bar.value == 0 for bar in bars[-61:]):
         return None
     rows = [{'candle_date_time_utc': iso(bar.t), 'trade_price': bar.close,
              'candle_acc_trade_price': bar.value} for bar in bars[-61:]]

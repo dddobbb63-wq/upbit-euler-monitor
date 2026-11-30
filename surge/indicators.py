@@ -130,7 +130,7 @@ def participation(bars):
         result.update(cmf=mf / volume, vwap20=sum(bar.value for bar in sample) / volume)
     if len(bars) >= 21:
         normal = median([bar.value for bar in bars[-21:-1]])
-        result.update(median_value20=normal, rvol20=bars[-1].value / normal)
+        result.update(median_value20=normal, rvol20=bars[-1].value / normal if normal else None)
     return result
 
 
@@ -148,7 +148,7 @@ def levels(bars, depth):
     bins = [0.0] * 20
     step = (hi - lo) / len(bins)
     overhead = None
-    if step:
+    if step and any(bar.value > 0 for bar in past):
         for bar in past:
             typical = (bar.high + bar.low + bar.close) / 3
             bins[min(len(bins) - 1, int((typical - lo) / step))] += bar.value
@@ -172,7 +172,7 @@ def wyckoff(bars, values):
     current = recent[-1]
     spring = any(b.low < support and b.close > support for b in recent) and current.close > support
     base = (ceiling - support) / support <= 0.18
-    strength = current.close > ceiling and values['rvol20'] >= 1.5
+    strength = current.close > ceiling and (values['rvol20'] or 0) >= 1.5
     absorption = values['cmf'] > 0.05 and values['obv_trend20'] > 0.05
     return {'range_base': base, 'spring_reclaim': spring,
             'sign_of_strength': strength, 'absorption': absorption}
