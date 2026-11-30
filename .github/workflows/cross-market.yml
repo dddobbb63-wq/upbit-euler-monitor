@@ -6,6 +6,8 @@ on:
       - 'tests/test_cross_market.py'
       - 'surge/futures.py'
       - 'tests/test_futures.py'
+      - 'surge/derivatives_venues.py'
+      - 'tests/test_derivatives_venues.py'
       - '.github/workflows/cross-market.yml'
   workflow_dispatch:
 permissions:
@@ -54,11 +56,35 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m surge.futures
+      - name: Collect Binance futures (optional venue)
+        id: binance_futures
+        continue-on-error: true
+        run: python -m surge.futures
+      - name: Collect independent alternative venues
+        id: alternatives
+        continue-on-error: true
+        run: python -m surge.derivatives_venues
+      - name: Require actual OI from at least one venue
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          def load(p):
+              return json.loads(p.read_text()) if p.exists() else {}
+          b = load(Path('cross-output/futures_latest.json'))
+          a = load(Path('cross-output/derivatives_venues.json'))
+          counts = {'binance': b.get('coverage', {}).get('oi', 0)}
+          counts.update({k:v['coverage']['oi'] for k,v in a.get('venues', {}).items()})
+          print('Combined venue OI coverage:', counts)
+          if not any(counts.values()):
+              raise SystemExit('No verified OI from any venue')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: futures-research-${{ github.run_id }}-${{ github.run_attempt }}
-          path: cross-output/futures_latest.json
+          path: |
+            cross-output/futures_latest.json
+            cross-output/derivatives_venues.json
           retention-days: 90
           if-no-files-found: warn
