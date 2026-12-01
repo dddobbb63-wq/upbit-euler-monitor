@@ -268,9 +268,32 @@ class Store:
         keys = ('market', 'score', 'components', 'signal_eligible', 'signal', 'filters',
                 'last_closed_price', 'available_at_utc', 'forecast', 'reversal', 'risk_score', 'risk_penalty',
                 'trade_warning', 'market_alerts')
+        # Capture only compact, contemporaneous inputs; old archives lack this
+        # optional field. Do not reconstruct missing features from later data.
+        feature_keys = ('return_1','rvol20','rsi','macd_hist','atr','vwap20','close',
+                        'bb_prior_width_percentile','cmf','obv_trend20',
+                        'btc_relative_strength','breakout20','bb_squeeze_release')
+        def snapshot(row):
+            payload = {key: row[key] for key in keys if key in row}
+            if isinstance(row.get('timeframes'), dict):
+                frames = row['timeframes']
+                flow = row.get('trade_flow') or {}
+                quality = row.get('data_quality') or {}
+                payload['research_features'] = {
+                    'version': 1,
+                    'frames': {name: {key: (frames.get(name) or {}).get(key) for key in feature_keys}
+                               for name in ('m15','h1','h4','day')},
+                    'quality': {name: {key: (quality.get(name) or {}).get(key)
+                                       for key in ('contiguous','api_error')}
+                                for name in ('m15','h1','h4','day')},
+                    'trade_flow': {key: flow.get(key) for key in
+                                   ('status','reason','cvd_krw','buy_value_share')
+                                   if key in ('status','reason') or flow.get('status') == 'verified'},
+                    'last_24h_closed_return': row.get('last_24h_closed_return'),
+                }
+            return payload
         return [(as_of, row['market'], json.dumps(
-            {key: row[key] for key in keys if key in row},
-            ensure_ascii=False, allow_nan=False, separators=(',', ':')
+            snapshot(row), ensure_ascii=False, allow_nan=False, separators=(',', ':')
         )) for row in rows]
 
     def save_scores(self, as_of, rows):
