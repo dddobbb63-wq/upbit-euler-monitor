@@ -114,7 +114,7 @@ def infer(candidate,rows,candidate_hash,source_hash,source_ref):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('mode',choices=('freeze','dry-run'))
+    p.add_argument('mode',choices=('freeze','dry-run','prospective'))
     p.add_argument('--dataset',type=Path)
     p.add_argument('--candidate',type=Path)
     p.add_argument('--snapshot',type=Path)
@@ -132,6 +132,13 @@ def main():
             p.error('Separate candidate, snapshot, output and source reference required')
         c=a.candidate.read_bytes();s=a.snapshot.read_bytes()
         result=infer(json.loads(c),json.loads(s),sha256(c).hexdigest(),sha256(s).hexdigest(),a.source_ref)
+        if a.mode=='prospective':
+            from surge.shadow_receipts import MODEL_SHA
+            if result['candidate_sha256']!=MODEL_SHA:raise ValueError('Unexpected frozen model')
+            result['mode']='shadow_prospective_research'
+            if result['status']=='dry_run':result['status']='ready_for_receipt'
+            result['limitations']=['Research only; remote artifact creation time is the earliest admissible publication.',
+                                   'No live alerts or calibrated probabilities; late reports excluded.']
     write(a.output,result)
     print(json.dumps({k:v for k,v in result.items() if k in ('mode','status','training_support','candidate_count','rankings','candle_age_seconds')},allow_nan=False))
 if __name__=='__main__':main()
