@@ -11,6 +11,7 @@ import time
 from surge.operational_health import MAX_AGE,ts
 from surge.shadow_auto_eval import api
 from surge.ml_logistic import write
+from surge.shadow_quality import recovery_needed
 
 COOLDOWN=60*60
 ACTIVE_STATES=('queued','in_progress','requested','waiting','pending')
@@ -22,8 +23,8 @@ def report_age(report,now):
         raise ValueError('Invalid production chronology')
     return now-t
 
-def decide(age,active,latest_attempt_age):
-    if age<=MAX_AGE:return 'fresh_enough'
+def decide(age,active,latest_attempt_age,needed=None):
+    if not (age>MAX_AGE if needed is None else needed):return 'fresh_enough'
     if active:return 'collector_active'
     if latest_attempt_age is not None and latest_attempt_age<COOLDOWN:return 'cooldown'
     return 'dispatch_recovery'
@@ -65,7 +66,7 @@ def plan(repo):
         'checked_at_utc':datetime.fromtimestamp(now,timezone.utc).isoformat(),
         'report_as_of_utc':report['as_of_utc'],'candle_age_seconds':round(age,1),
         'active_run_counts':active,'last_attempt_age_seconds':round(now-last,1) if last is not None else None,
-        'decision':decide(age,any(active.values()),None if last is None else now-last),
+        'decision':decide(age,any(active.values()),None if last is None else now-last,recovery_needed(report,age)),
         'dispatch_requested':False,'cooldown_seconds':COOLDOWN,
         'limitations':['Same GitHub scheduler and API; not independent failover.',
                        'A dispatch is a request, not evidence that fresh data was produced.',
@@ -94,7 +95,7 @@ def main():
         report,ref=snapshot(repo,branch)
         age=report_age(report,time.time())
         result={'mode':'recovery_execution_guard','source_ref':ref,'candle_age_seconds':age,
-                'needed':age>MAX_AGE}
+                'needed':recovery_needed(report,age)}
     else:
         result=plan(repo)
         if a.dispatch:dispatch(repo,result)
