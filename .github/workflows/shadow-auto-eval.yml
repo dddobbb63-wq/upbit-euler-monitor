@@ -1,0 +1,39 @@
+name: Shadow automatic evaluation
+on:
+  schedule:
+    - cron: '40 1 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'surge/shadow_auto_eval.py'
+      - 'tests/test_shadow_auto_eval.py'
+      - '.github/workflows/shadow-auto-eval.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: shadow-evaluation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_shadow*.py' -v
+      - name: Authenticate production receipts and evaluate mature observations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m surge.shadow_auto_eval --output research/shadow_evaluation.json --workdir research/archive
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadow-evaluation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/shadow_evaluation.json
+          retention-days: 90
+          if-no-files-found: error
