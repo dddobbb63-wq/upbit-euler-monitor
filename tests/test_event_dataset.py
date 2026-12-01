@@ -101,6 +101,19 @@ class DatasetTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build(self.source,self.source,T,END)
 
+    def test_compact_feature_snapshot_and_unverified_trade(self):
+        row = {'market':M,'available_at_utc':iso(T+30),
+               'timeframes':{'h1':{'rsi':42,'rvol20':1.5}},
+               'data_quality':{'h1':{'contiguous':50}},
+               'trade_flow':{'status':'missing','reason':'truncated','cvd_krw':123}}
+        self.store.record_publication(T,[row],iso(T+60),'git_push','ref')
+        build(self.source,self.dest,T,END)
+        f=json.loads(self.query('SELECT features FROM observations')[0][0])['research_features']
+        self.assertEqual(f['frames']['h1']['rsi'],42)
+        self.assertIsNone(f['frames']['m15']['rsi'])
+        self.assertEqual(f['quality']['h1']['contiguous'],50)
+        self.assertNotIn('cvd_krw',f['trade_flow'])
+
     def test_cluster_overlapping_windows(self):
         self.assertEqual(cluster([(0,900),(300,1800),(1800,2700)]),
                          [(0,900,1800,2),(1800,2700,2700,1)])
