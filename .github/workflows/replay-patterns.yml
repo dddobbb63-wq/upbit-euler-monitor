@@ -1,0 +1,51 @@
+name: Historical development pattern audit
+on:
+  pull_request:
+    paths:
+      - 'surge/replay_patterns.py'
+      - 'tests/test_replay_patterns.py'
+      - '.github/workflows/replay-patterns.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_replay_patterns.py -v
+      - name: Verify exact frozen 90-day research artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p research
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15465146072/zip" > research/frozen.zip
+          echo 'b57671d71b6007b43e8294064ce34ec90934e24cd9372aa1b423c6e88a9cd1b0  research/frozen.zip' | sha256sum -c -
+          python - <<'PY'
+          import zipfile,shutil
+          from pathlib import Path
+          with zipfile.ZipFile('research/frozen.zip') as z:
+              name='research/replay.sqlite3'
+              if z.namelist().count(name)!=1 or z.getinfo(name).file_size>512*1024*1024:
+                  raise ValueError('Unexpected dataset member')
+              with z.open(name) as src,Path(name).open('wb') as dst:
+                  shutil.copyfileobj(src,dst)
+          PY
+      - name: Audit predeclared development partition
+        run: |
+          python -m surge.replay_patterns --dataset research/replay.sqlite3 --output research/patterns.json --target 4h_5pct --cutoff 1789603200
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrospective-patterns-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/patterns.json
+          retention-days: 90
+          if-no-files-found: error
