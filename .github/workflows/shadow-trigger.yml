@@ -1,0 +1,65 @@
+name: Shadow inference after collection
+on:
+  workflow_run:
+    workflows: ["Upbit hourly scan"]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - 'surge/shadow_trigger.py'
+      - 'tests/test_shadow_trigger.py'
+      - '.github/workflows/shadow-trigger.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: shadow-trigger-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_shadow_trigger.py -v
+      - name: Inspect latest actual production collector without dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m surge.shadow_trigger --output research/shadow_trigger.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadow-trigger-check-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/shadow_trigger.json
+          retention-days: 90
+          if-no-files-found: error
+  trigger:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == github.event.repository.default_branch && github.event.workflow_run.head_repository.id == github.event.repository.id && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Request inference only after verified production collection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m surge.shadow_trigger --dispatch --output research/shadow_trigger.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadow-trigger-result-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/shadow_trigger.json
+          retention-days: 90
+          if-no-files-found: error
