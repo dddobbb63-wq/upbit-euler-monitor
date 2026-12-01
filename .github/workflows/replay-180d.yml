@@ -1,0 +1,57 @@
+name: Historical 180-day research
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/replay-180d.yml'
+      - 'config/replay_cohort_180d.json'
+      - 'surge/replay_dataset.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: replay-180d-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Collect and label frozen research cohort
+        run: |
+          set -euo pipefail
+          mkdir -p research
+          python - <<'PY'
+          import json,subprocess,sys
+          from pathlib import Path
+          c=json.loads(Path('config/replay_cohort_180d.json').read_text())
+          assert c['schema_version']==1 and c['mode']=='retrospective_candle_only'
+          assert c['days']==180 and len(c['markets'])==len(set(c['markets']))==12
+          args=[sys.executable,'-m','surge.replay_dataset','--candles','research/replay_candles.sqlite3',
+                '--output','research/replay.sqlite3','--end',c['end_utc'],'--days',str(c['days']),
+                '--markets',*c['markets'],'--fetch']
+          with Path('research/replay.log').open('w') as f:
+              subprocess.run(args,stdout=f,check=True)
+          lines=Path('research/replay.log').read_text().splitlines()
+          report=json.loads(lines[-1])
+          assert report['samples']==51840 and report['mode']==c['mode']
+          Path('research/replay_summary.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps({k:report[k] for k in ('status','samples','candle_eligible_rows','eligible_days','eligible_labels','positive_episode_counts','positive_days','collection_errors')},indent=2))
+          PY
+      - name: Package candle archive with verified manifest
+        run: python -m surge.archive --db research/replay_candles.sqlite3 backup --bundle research/candle_bundle --scope research-180d
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrospective-180d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            research/replay.sqlite3
+            research/replay_summary.json
+            research/candle_bundle/
+            config/replay_cohort_180d.json
+          retention-days: 90
+          if-no-files-found: error
