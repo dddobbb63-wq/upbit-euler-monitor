@@ -17,6 +17,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/collect.yml'
+      - '.github/workflows/replay-ml.yml'
+      - 'requirements-replay-ml.txt'
       - 'collect.py'
       - 'surge/**'
       - 'tests/**'
