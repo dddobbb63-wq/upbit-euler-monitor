@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from surge.archive import read_only
 from surge.backtest import TARGETS, DAY, HOUR, STEP, Signal, archived_label_bars, first_open_after, outcome
 from surge.market import Store, UTC, utc
+from surge.research_codec import decode
 
 VERSION = 1
 LEADS = (1, 3, 6, 12, 24)
@@ -46,6 +47,7 @@ def observations(db, start, end):
         if published >= end:
             continue
         features = {key: row.get(key) for key in FEATURES}
+        features['research_features'] = decode(features['research_features'])
         yield t, market, published, available, reference, features
 
 
