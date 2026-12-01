@@ -141,30 +141,10 @@ jobs:
           else
             echo 'Starting an empty Surge archive.'
           fi
-      - name: Collect and score
-        id: legacy
-        if: ${{ !cancelled() }}
-        run: python collect.py
-      - name: Publish fresh Euler report
-        if: ${{ !cancelled() && steps.legacy.outcome == 'success' && github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add output/latest.json output/latest.md output/all_scores.json
-          git diff --cached --quiet || (git commit -m 'Update hourly Upbit scan' && git push)
       - name: Collect and score Surge
         id: surge
         if: ${{ !cancelled() && steps.history.outcome == 'success' && steps.recovery.outcome != 'failure' && steps.prior.outcome != 'failure' && steps.download_history.outcome != 'failure' }}
         run: python -m surge scan
-      - name: Save raw snapshot and reports
-        id: reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: upbit-${{ github.run_id }}-${{ github.run_attempt }}
-          path: output/
-          retention-days: 3
-          if-no-files-found: warn
       - name: Publish fresh Surge report
         id: publish
         if: ${{ !cancelled() && steps.surge.outcome == 'success' && github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
@@ -177,6 +157,26 @@ jobs:
             git push
             python -m surge.archive record --source git_push --reference "$(git rev-parse HEAD)"
           fi
+      - name: Collect and score
+        id: legacy
+        if: ${{ !cancelled() }}
+        run: python collect.py
+      - name: Publish fresh Euler report
+        if: ${{ !cancelled() && steps.legacy.outcome == 'success' && github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add output/latest.json output/latest.md output/all_scores.json
+          git diff --cached --quiet || (git commit -m 'Update hourly Upbit scan' && git push)
+      - name: Save raw snapshot and reports
+        id: reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upbit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/
+          retention-days: 3
+          if-no-files-found: warn
       - name: Record artifact publication for this branch
         if: ${{ !cancelled() && steps.surge.outcome == 'success' && steps.reports.outputs.artifact-id != '' && (github.event_name == 'pull_request' || github.ref_name != github.event.repository.default_branch) }}
         env:
