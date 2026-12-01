@@ -6,6 +6,8 @@ on:
   pull_request:
     paths:
       - 'surge/shadow.py'
+      - 'surge/shadow_quality.py'
+      - 'tests/test_shadow_quality.py'
       - 'surge/shadow_receipts.py'
       - 'tests/test_shadow_receipts.py'
       - '.github/workflows/shadow-prospective.yml'
@@ -48,6 +50,25 @@ jobs:
           mode=dry-run
           if [[ "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_REF_NAME" == main ]]; then mode=prospective; fi
           python -m surge.shadow "$mode" --candidate research/candidate.json --snapshot research/snapshot.json --source-ref "$ref" --output research/prediction.json
+      - name: Recheck top candidate prices with public Upbit API
+        run: |
+          python - <<'PY'
+          import json,time
+          from surge.market import Upbit
+          from surge.shadow_quality import price_check
+          from surge.ml_logistic import write
+          from pathlib import Path
+          p=json.load(open('research/prediction.json'));rows=json.load(open('research/snapshot.json'))
+          markets=sorted({m for picks in p['rankings'].values() for m in picks})
+          try:
+              ticks=Upbit().get('ticker',markets=','.join(markets)) if markets else []
+              observed=time.time();checks=price_check(rows,markets,ticks,observed)
+              p['price_recheck']={'status':'checked','observed_at':observed,'markets':checks}
+          except (RuntimeError,OSError,ValueError,KeyError) as e:
+              p['price_recheck']={'status':'unavailable','error':str(e)}
+          write(Path('research/prediction.json'),p)
+          print(json.dumps({'quality':p['quality'],'phases':p['phase_diagnostics'],'price_recheck':p['price_recheck']},allow_nan=False))
+          PY
       - name: Publish research prediction artifact
         id: receipt
         uses: actions/upload-artifact@v4
