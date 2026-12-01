@@ -30,6 +30,29 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_shadow*.py' -v
+      - name: Read-only Dec 1 price audit from Upbit
+        run: |
+          python - <<'PY'
+          import json,urllib.request,urllib.parse,datetime,time
+          UTC=datetime.timezone.utc
+          def dt(s):return datetime.datetime.fromisoformat(s.replace('Z','+00:00'))
+          groups=[('diagnostic_2340','2026-12-01T14:40:00Z',['UP2','B3','STX','MMT','HYPE','PONS','BIRB','ZRO','JUP','VVV','BERA']),('valid_2046','2026-12-01T11:46:12Z',['VVV','STX','CHIP','PIEVERSE','MMT','ZRO','UP2','CFG','B3','PEPE'])]
+          for label,published,markets in groups:
+              pub=dt(published).timestamp(); start=(int(pub)//900+1)*900; end=int((pub+14400)//900)*900
+              for symbol in markets:
+                  try:
+                      query=urllib.parse.urlencode({'market':'KRW-'+symbol,'count':20,'to':datetime.datetime.fromtimestamp(end,UTC).isoformat()})
+                      with urllib.request.urlopen('https://api.upbit.com/v1/candles/minutes/15?'+query,timeout=15) as resp:raw=json.load(resp)
+                      bars={int(dt(x['candle_date_time_utc']+'Z').timestamp()):x for x in raw if x['market']=='KRW-'+symbol}
+                      times=list(range(start,end,900));missing=[t for t in times if t not in bars]
+                      row={'group':label,'market':symbol,'entry_utc':datetime.datetime.fromtimestamp(start,UTC).isoformat(),'cutoff_utc':datetime.datetime.fromtimestamp(end,UTC).isoformat(),'missing':len(missing),'expected':len(times)}
+                      if not missing:
+                          p=bars[start]['opening_price'];h=max(bars[t]['high_price'] for t in times);lo=min(bars[t]['low_price'] for t in times);c=bars[times[-1]]['trade_price'];hits=[t for t in times if bars[t]['high_price']>=p*1.05]
+                          row.update(entry=p,high=h,low=lo,close=c,peak_pct=round((h/p-1)*100,4),end_pct=round((c/p-1)*100,4),low_pct=round((lo/p-1)*100,4),hit=bool(hits),net_pct=round(((1.05 if hits else c/p)*(1-.0015)/(1+.0015)-1)*100,4))
+                      print('PRICE_AUDIT '+json.dumps(row),flush=True)
+                  except Exception as e:print('PRICE_AUDIT '+json.dumps({'group':label,'market':symbol,'error':str(e)}),flush=True)
+                  time.sleep(.15)
+          PY
       - name: Authenticate production receipts and evaluate mature observations
         env:
           GH_TOKEN: ${{ github.token }}
