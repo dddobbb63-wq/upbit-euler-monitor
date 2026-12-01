@@ -1,6 +1,6 @@
 """Explicitly retrospective candle-only research dataset; never production history."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import datetime,timezone
 import json
@@ -15,6 +15,7 @@ from surge.feature_comparison import features,NAMES
 from surge.ingest import BASE_FRAMES,collect_frames
 from surge.market import Store,Upbit,UTC,utc
 from surge.research_codec import decode
+from surge.event_dataset import cluster
 from surge.scoring import evaluate,EULER_AVAILABLE
 
 MODE='retrospective_candle_only'
@@ -56,6 +57,8 @@ def populate(store,dst,markets,start,end,errors=None):
     histories={m:History(store,m,start,end) for m in sorted(set(markets)|{'KRW-BTC'})}
     labels={m:verified_labels(histories[m]) for m in markets}
     counts=Counter();coverage=Counter();eligible_count=0
+    per_market=defaultdict(Counter);positive_windows=defaultdict(list)
+    per_day=defaultdict(Counter)
     for t in range(start,end,HOUR):
         btc=histories['KRW-BTC'].views(t)
         for m in sorted(markets):
@@ -70,18 +73,32 @@ def populate(store,dst,markets,start,end,errors=None):
                         (t,m,pub,int(ok),row['score'],json.dumps(f,allow_nan=False)))
             if ok:
                 eligible_count+=1
+                per_market[m]['eligible']+=1
+                per_day[t//DAY]['eligible']+=1
                 coverage.update(k for k,v in f.items() if v is not None)
             signal=Signal(t,m,{},ok,first_open_after(pub),published_at=pub)
             for key,(hours,target) in TARGETS.items():
                 result=outcome(labels[m],signal,hours,target) if pub+hours*HOUR<=end else None
                 status='pending' if pub+hours*HOUR>end else 'unknown' if result is None else 'positive' if result.hit else 'negative'
-                if ok:counts[key,status]+=1
+                if ok:
+                    counts[key,status]+=1
+                    per_market[m][key,status]+=1
+                    per_day[t//DAY][key,status]+=1
+                    if status=='positive' and target is not None:
+                        positive_windows[m,key].append((signal.entry,result.exit))
                 dst.execute('INSERT INTO replay_outcomes VALUES (?,?,?,?,?,?,?)',
                     (t,m,key,status,signal.entry,result.exit if result else None,result.net_return if result else None))
     summary={'schema_version':1,'mode':MODE,'status':'exploratory_only' if eligible_count else 'insufficient_data',
              'start':start,'end':end,'markets':sorted(markets),'samples':len(markets)*(end-start)//HOUR,
              'candle_eligible_rows':eligible_count,'feature_coverage':{k:coverage[k]/eligible_count if eligible_count else None for k in FEATURES},
              'eligible_labels':{k:{s:counts[k,s] for s in ('positive','negative','unknown','pending')} for k in TARGETS},
+             'market_summary':{m:{'eligible':per_market[m]['eligible'],
+                 'labels':{k:{s:per_market[m][k,s] for s in ('positive','negative','unknown','pending')} for k in TARGETS},
+                 'positive_episode_counts':{k:len(cluster(positive_windows[m,k])) for k,(_,goal) in TARGETS.items() if goal is not None}}
+                 for m in sorted(markets)},
+             'eligible_days':sum(bool(v['eligible']) for v in per_day.values()),
+             'positive_days':{k:sum(v[k,'positive']>0 for v in per_day.values()) for k in TARGETS},
+             'positive_episode_counts':{k:sum(len(cluster(positive_windows[m,k])) for m in markets) for k,(_,goal) in TARGETS.items() if goal is not None},
              'collection_errors':errors or {},
              'limitations':['Retrospective candles, not archived publications or proven historical data availability.',
                             'Explicit current-symbol cohort; survivorship and selection bias remain.',
@@ -89,6 +106,7 @@ def populate(store,dst,markets,start,end,errors=None):
                             'Historic warning and ticker unavailable; candle-only eligibility is not production eligibility.',
                             'Simulated 30-minute publication delay; entry strictly next 15-minute open.',
                             'No onchain, futures, or cross-exchange features; no live scoring or probability claims.',
+                            'Positive episodes merge overlapping entry-to-hit intervals per market and target; not independent events.',
                             'Separate schema; production ML dataset reader must reject this source.']}
     dst.executemany('INSERT INTO metadata VALUES (?,?)',((k,json.dumps(v,allow_nan=False)) for k,v in summary.items()))
     return summary
