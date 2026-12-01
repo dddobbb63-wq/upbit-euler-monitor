@@ -226,6 +226,9 @@ def report(db,target,train_end,cal_end,validation_end):
     from surge.selective_alerts import compare
     output['selective_alerts']=compare(cal,val,{n:v[:len(cal)] for n,v in scores.items()},
                                             {n:v[len(cal):] for n,v in scores.items()})
+    from surge.dual_return import compare as dual_compare
+    output['dual_return']=dual_compare(train,cal,val,spec,{n:v[:len(cal)] for n,v in scores.items()},
+                                        {n:v[len(cal):] for n,v in scores.items()})
     output.update(status='descriptive_validation_only',calibration_support=support(cal),
                   validation_support=support(val),feature_count=len(spec),metrics=result,versions=models['versions'])
     return output
