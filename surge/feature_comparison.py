@@ -82,7 +82,7 @@ def compare(db,target):
            WHERE l.target=? ORDER BY o.as_of,o.market"""
     counts=defaultdict(int)
     per_feature={n:{'positive_present':0,'negative_present':0,'positive_total':0,'negative_total':0,
-                    'cohorts':0,'days':defaultdict(list),'diff_days':defaultdict(list)} for n in NAMES}
+                    'cohorts':0,'matched_positive':0,'matched_negative':0,'days':defaultdict(list),'diff_days':defaultdict(list)} for n in NAMES}
     for t,group in groupby(db.execute(sql,(target,)),key=lambda r:r[0]):
         samples=[]
         for _,market,payload,status in group:
@@ -105,6 +105,7 @@ def compare(db,target):
             d['negative_total']+=sum(s=='negative' for s,_ in samples)
             if pos and neg:
                 d['cohorts']+=1
+                d['matched_positive']+=len(pos);d['matched_negative']+=len(neg)
                 day=t//86400
                 d['days'][day].append(auc(pos,neg))
                 d['diff_days'][day].append(median(pos)-median(neg))
@@ -115,8 +116,8 @@ def compare(db,target):
         nc=d['negative_present']/d['negative_total'] if d['negative_total'] else None
         # Equal weight per day and then per mixed cohort within the day.
         # Minimum counts are reporting guards, not statistical significance.
-        ready=(len(days)>=30 and d['cohorts']>=100 and d['positive_present']>=100
-               and d['negative_present']>=100 and pc is not None and nc is not None
+        ready=(len(days)>=30 and d['cohorts']>=100 and d['matched_positive']>=100
+               and d['matched_negative']>=100 and pc is not None and nc is not None
                and min(pc,nc)>=.7)
         results[name]=dict(d,positive_coverage=pc,negative_coverage=nc,matched_days=len(days),
             status='descriptive_only' if ready else 'insufficient_data',
