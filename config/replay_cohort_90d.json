@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "mode": "retrospective_candle_only",
+  "end_utc": "2026-11-01T00:00:00+00:00",
+  "days": 90,
+  "markets": [
+    "KRW-ETH",
+    "KRW-XRP",
+    "KRW-SOL",
+    "KRW-DOGE",
+    "KRW-ADA",
+    "KRW-LINK",
+    "KRW-AVAX",
+    "KRW-AAVE",
+    "KRW-NEAR",
+    "KRW-ARB",
+    "KRW-OP",
+    "KRW-INJ"
+  ],
+  "reference": "KRW-BTC",
+  "selection": "Convenience cohort of long-listed large and mid-cap assets; fixed before this 90-day run, not selected by measured outcomes. Not representative of the full historical universe."
+}
