@@ -1,0 +1,50 @@
+name: Historical data quality audit
+on:
+  pull_request:
+    paths:
+      - 'surge/replay_quality.py'
+      - 'tests/test_replay_quality.py'
+      - '.github/workflows/replay-quality.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_replay_quality.py -v
+      - name: Restore exact 180-day research artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p research
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15467490980/zip" > research/frozen.zip
+          echo '8144292e83b09590ae19246c617374e56808309c77514584f65c52c04677d942  research/frozen.zip' | sha256sum -c -
+          python - <<'PY'
+          import zipfile,shutil
+          from pathlib import Path
+          with zipfile.ZipFile('research/frozen.zip') as z:
+              for n,limit in [('research/replay.sqlite3',512*1024*1024),('research/candle_bundle/history.sqlite3',512*1024*1024),('research/candle_bundle/manifest.json',65536)]:
+                  if z.namelist().count(n)!=1 or z.getinfo(n).file_size>limit:raise ValueError('Invalid member')
+                  Path(n).parent.mkdir(parents=True,exist_ok=True)
+                  with z.open(n) as a,Path(n).open('wb') as b:shutil.copyfileobj(a,b)
+          PY
+          python -m surge.archive --db research/verified-candles.sqlite3 restore --bundle research/candle_bundle --scope research-180d
+      - name: Reproduce eligibility and diagnose exclusions
+        run: python -m surge.replay_quality --dataset research/replay.sqlite3 --candles research/verified-candles.sqlite3 --output research/quality.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: replay-quality-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/quality.json
+          retention-days: 90
+          if-no-files-found: error
