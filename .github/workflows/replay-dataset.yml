@@ -1,0 +1,35 @@
+name: Historical research dataset
+on:
+  pull_request:
+    paths:
+      - 'surge/replay_dataset.py'
+      - 'tests/test_replay_dataset.py'
+      - '.github/workflows/replay-dataset.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_replay_dataset.py -v
+      - name: Collect fixed historical pilot from Upbit
+        run: |
+          set -euo pipefail
+          mkdir -p research
+          python -m surge.replay_dataset --candles research/replay_candles.sqlite3 --output research/replay.sqlite3 --end 2026-11-01T00:00:00+00:00 --days 7 --markets KRW-ETH KRW-XRP KRW-SOL --fetch | tee research/replay_summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrospective-pilot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            research/replay.sqlite3
+            research/replay_summary.json
+          retention-days: 30
+          if-no-files-found: error
