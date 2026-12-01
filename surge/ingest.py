@@ -4,13 +4,14 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import math
+import time
 
 from surge.market import Blocked, TransientFetch, FRAMES, UTC, fetch_frame, iso
 
 BASE_FRAMES = tuple(name for name in FRAMES if name != 'm5')
 
 
-def collect_frames(client, store, as_of, tasks, history_start=None, workers=12, recovery_budget=24):
+def collect_frames(client, store, as_of, tasks, history_start=None, workers=12, recovery_budget=24, recovery_seconds=60):
     """Collect a frame once per market, reusing proven ranges in the local archive."""
     requests = []
     for market, name in tasks:
@@ -47,8 +48,13 @@ def collect_frames(client, store, as_of, tasks, history_start=None, workers=12, 
     # malformed data or known no-trade intervals.
     priority = {'h1': 0, 'm15': 1, 'h4': 2, 'm5': 3, 'day': 4, 'week': 5, 'month': 6}
     recovered = 0
-    selected = sorted(set(recovery), key=lambda x: (priority[x[1]], x[0]))[:max(0, recovery_budget)]
+    selected = sorted(set(recovery), key=lambda x: (priority[x[1]], x[0]))[:max(0, min(24, recovery_budget))]
+    started = time.monotonic()
+    retried = 0
     for market, name in selected:
+        if time.monotonic() - started >= min(60, max(0, recovery_seconds)):
+            break
+        retried += 1
         frame = FRAMES[name]
         end = frame.floor(as_of)
         lookback = frame.floor(history_start) if history_start is not None else end
@@ -67,7 +73,7 @@ def collect_frames(client, store, as_of, tasks, history_start=None, workers=12, 
         else:
             errors[market][name] = str(error)
     if recovery:
-        print(f'Frame recovery: {len(recovery)} temporary failures, {len(selected)} retried, {recovered} request sequences completed')
+        print(f'Frame recovery: {len(recovery)} temporary failures, {retried} retried, {recovered} request sequences completed')
     return errors
 
 
