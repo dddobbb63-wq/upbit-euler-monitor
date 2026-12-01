@@ -45,7 +45,7 @@ jobs:
         run: python -m surge.storage_benchmark --hours 24
 
   replay-ml-validation:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'surge-v6-boosted-replay'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'surge-v6-boosted-replay' || github.head_ref == 'surge-v7-selective-alerts')
     permissions:
       contents: read
       actions: read
