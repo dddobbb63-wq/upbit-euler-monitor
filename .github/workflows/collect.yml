@@ -173,6 +173,20 @@ jobs:
         env:
           REPORT_ARTIFACT: ${{ steps.reports.outputs.artifact-id }}
         run: python -m surge.archive record --source artifact --reference "$REPORT_ARTIFACT"
+      - name: Audit ML feature readiness
+        id: ml_readiness
+        continue-on-error: true
+        if: steps.surge.outcome == 'success'
+        run: python -m surge.ml_readiness --source .surge-state/history.sqlite3 --output research/ml_readiness.json
+      - name: Retain ML readiness report
+        continue-on-error: true
+        if: steps.ml_readiness.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ml-readiness-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/ml_readiness.json
+          retention-days: 90
+          if-no-files-found: error
       - name: Create verified history backup
         id: backup
         if: steps.surge.outcome == 'success'
