@@ -1,0 +1,231 @@
+name: Cross-market research pilot
+on:
+  schedule:
+    - cron: '35 * * * *'
+  pull_request:
+    paths:
+      - 'surge/cross_market.py'
+      - 'tests/test_cross_market.py'
+      - 'surge/futures.py'
+      - 'tests/test_futures.py'
+      - 'surge/derivatives_venues.py'
+      - 'tests/test_derivatives_venues.py'
+      - 'surge/okx_flow.py'
+      - 'tests/test_okx_flow.py'
+      - 'surge/oi_history.py'
+      - 'tests/test_oi_history.py'
+      - 'surge/cross_backtest.py'
+      - 'tests/test_cross_backtest.py'
+      - 'surge/okx_liquidations.py'
+      - 'tests/test_okx_liquidations.py'
+      - '.github/workflows/cross-market.yml'
+  workflow_dispatch:
+    inputs:
+      backtest_days:
+        description: 'Optional retrospective replay: 7–30 days; leave empty for collection only'
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: cross-research-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -v
+  pilot:
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Collect aligned cross-market data
+        id: cross_scan
+        run: python -m surge.cross_market
+      - uses: actions/upload-artifact@v4
+        id: cross_report
+        if: always()
+        with:
+          name: cross-market-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/cross_latest.json
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Record confirmed research artifact publication
+        if: steps.cross_scan.outcome == 'success' && steps.cross_report.outputs.artifact-id != ''
+        env:
+          ARTIFACT_ID: ${{ steps.cross_report.outputs.artifact-id }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python - <<'PY'
+          import json, os, hashlib
+          from datetime import datetime, timezone
+          from pathlib import Path
+          report = Path('cross-output/cross_latest.json')
+          data = json.loads(report.read_text())
+          now = datetime.now(timezone.utc)
+          cutoff = datetime.fromisoformat(data['as_of_utc'])
+          available = datetime.fromisoformat(data['available_at_utc'])
+          if not cutoff <= available <= now:
+              raise ValueError('invalid report chronology')
+          receipt = {'artifact_id': os.environ['ARTIFACT_ID'],
+                     'run_id': os.environ['RUN_ID'],
+                     'as_of_utc': data['as_of_utc'],
+                     'publication_confirmed_utc': now.isoformat(),
+                     'cutoff_to_publication_seconds': (now-cutoff).total_seconds(),
+                     'benchmark_eligible_count': data.get('benchmark_rankings', {}).get('eligible_count', 0),
+                     'report_sha256': hashlib.sha256(report.read_bytes()).hexdigest(),
+                     'status': 'research_only'}
+          Path('cross-output/publication_receipt.json').write_text(json.dumps(receipt, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: steps.cross_scan.outcome == 'success' && steps.cross_report.outputs.artifact-id != ''
+        with:
+          name: cross-publication-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/publication_receipt.json
+          retention-days: 90
+          if-no-files-found: error
+
+  futures:
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore research OI history
+        uses: actions/cache/restore@v4
+        with:
+          path: .cross-state/oi.sqlite3
+          key: cross-oi-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: cross-oi-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}-
+      - name: Collect Binance futures (optional venue)
+        id: binance_futures
+        continue-on-error: true
+        run: python -m surge.futures
+      - name: Collect independent alternative venues
+        id: alternatives
+        continue-on-error: true
+        run: python -m surge.derivatives_venues
+      - name: Update OKX observation history
+        id: oi_history
+        if: steps.alternatives.outcome == 'success'
+        run: python -m surge.oi_history
+      - name: Save research OI history
+        if: steps.oi_history.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: .cross-state/oi.sqlite3
+          key: cross-oi-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Require actual OI from at least one venue
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          def load(p):
+              return json.loads(p.read_text()) if p.exists() else {}
+          b = load(Path('cross-output/futures_latest.json'))
+          a = load(Path('cross-output/derivatives_venues.json'))
+          counts = {'binance': b.get('coverage', {}).get('oi', 0)}
+          counts.update({k:v['coverage']['oi'] for k,v in a.get('venues', {}).items()})
+          print('Combined venue OI coverage:', counts)
+          if not any(counts.values()):
+              raise SystemExit('No verified OI from any venue')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: futures-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            cross-output/futures_latest.json
+            cross-output/derivatives_venues.json
+            cross-output/okx_oi_changes.json
+            .cross-state/oi.sqlite3
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: warn
+
+  okx-flow:
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.okx_flow
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: okx-flow-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/okx_flow.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  lead-lag-backtest:
+    needs: test
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && inputs.backtest_days != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run historical research benchmark
+        env:
+          DAYS: ${{ inputs.backtest_days || '7' }}
+        run: python -m surge.cross_backtest --days "$DAYS"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lead-lag-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/cross_backtest.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  liquidation-sample:
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install websocket-client==1.9.0
+      - run: python -m surge.okx_liquidations --seconds 60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: liquidation-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/okx_liquidation_sample.json
+          retention-days: 90
+          if-no-files-found: warn
