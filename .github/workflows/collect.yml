@@ -42,6 +42,13 @@ jobs:
       - name: Measure compact research storage on committed report
         run: python -m surge.storage_benchmark --hours 24
 
+  replay-ml-validation:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'surge-v6-boosted-replay'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/replay-ml.yml
+
   scan:
     if: inputs.backtest_markets == '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     permissions:
