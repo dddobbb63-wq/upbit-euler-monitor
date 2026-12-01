@@ -166,7 +166,9 @@ def collect(client,data,start,end):
                 if key in seen and seen[key]!=event: raise ValueError('Conflicting duplicate log')
                 seen[key]=event
         results[token]={'symbol':meta['symbol'],'decimals':meta['decimals'],
-                        'event_count':len(seen),'flows_raw':summarize(seen.values(),wallets)}
+                        'event_count':len(seen),
+                        'logs_sha256':sha256(json.dumps(sorted(seen.items()),separators=(',',':')).encode()).hexdigest(),
+                        'flows_raw':summarize(seen.values(),wallets)}
     if block(client,hex(start))!=left or block(client,hex(end))!=right:
         raise ValueError('Boundary changed during collection')
     return {'schema_version':'ethereum-flow-0.1','status':'research_only' if results else 'insufficient_registry',
