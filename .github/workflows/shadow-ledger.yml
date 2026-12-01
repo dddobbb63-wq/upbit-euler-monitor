@@ -1,0 +1,64 @@
+name: Durable shadow research ledger
+on:
+  schedule:
+    - cron: '15 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'surge/shadow_ledger.py'
+      - 'tests/test_shadow_ledger.py'
+      - '.github/workflows/shadow-ledger.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: shadow-ledger-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_shadow_*.py' -v
+      - name: Verify archive without writing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m surge.shadow_ledger archive --output research/ledger_check.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadow-ledger-check-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/ledger_check.json
+          retention-days: 90
+          if-no-files-found: error
+  preserve:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Preserve original research evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m surge.shadow_ledger archive --persist --output research/ledger_preserve.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadow-ledger-preserve-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/ledger_preserve.json
+          retention-days: 90
+          if-no-files-found: error
