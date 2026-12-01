@@ -279,7 +279,8 @@ class Store:
                 frames = row['timeframes']
                 flow = row.get('trade_flow') or {}
                 quality = row.get('data_quality') or {}
-                payload['research_features'] = {
+                from surge.research_codec import encode
+                payload['research_features'] = encode({
                     'version': 1,
                     'frames': {name: {key: (frames.get(name) or {}).get(key) for key in feature_keys}
                                for name in ('m15','h1','h4','day')},
@@ -290,7 +291,7 @@ class Store:
                                    ('status','reason','cvd_krw','buy_value_share')
                                    if key in ('status','reason') or flow.get('status') == 'verified'},
                     'last_24h_closed_return': row.get('last_24h_closed_return'),
-                }
+                })
             return payload
         return [(as_of, row['market'], json.dumps(
             snapshot(row), ensure_ascii=False, allow_nan=False, separators=(',', ':')
