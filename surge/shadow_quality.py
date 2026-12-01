@@ -1,0 +1,64 @@
+"""Point-in-time quality and pre-breakout diagnostics; never modify model weights."""
+import math
+from surge.market import utc
+
+MIN_COVERAGE=.95
+RECOVERY_AGE=75*60
+PRICE_DRIFT=.03
+MAX_TICK_AGE=120
+
+def number(x):
+    return type(x) in (int,float) and math.isfinite(x)
+
+def coverage(rows):
+    if not rows:raise ValueError('Empty market snapshot')
+    n=sum((r.get('data_quality') or {}).get('h1',{}).get('contiguous',0)>0
+          and not (r.get('data_quality') or {}).get('h1',{}).get('api_error') for r in rows)
+    return {'market_count':len(rows),'fresh_h1_count':n,'fresh_fraction':n/len(rows)}
+
+def quality(rows,asof,now):
+    q=coverage(rows)
+    reasons=[]
+    if now-asof>90*60:reasons.append('stale_source')
+    elif int(now//3600)*3600!=asof:reasons.append('previous_hour_snapshot')
+    if q['fresh_fraction']<MIN_COVERAGE:reasons.append('low_market_coverage')
+    q.update(reasons=reasons,candle_age_seconds=now-asof,within_30m=now-asof<=1800)
+    return q
+
+def recovery_needed(report,age):
+    n=report.get('market_count');f=report.get('fresh_h1_count')
+    if type(n)!=int or type(f)!=int or not 0<=f<=n or n<=0:raise ValueError('Invalid report coverage')
+    return age>=RECOVERY_AGE or f/n<MIN_COVERAGE
+
+def phase(row):
+    """Transparent, uncalibrated flags from the original snapshot only."""
+    tf=row.get('timeframes') or {};h=tf.get('h1') or {};m=tf.get('m15') or {};h4=tf.get('h4') or {}
+    flow=row.get('trade_flow') or {}
+    buy=flow.get('buy_value_share') if flow.get('status')=='verified' else None
+    late=[];early=[];risk=[]
+    rsi=h.get('rsi');ret=h.get('return_1');rv=h.get('rvol20');cmf=h.get('cmf')
+    if number(rsi) and rsi>=68:late.append('h1_rsi_high')
+    if number(ret) and ret>=.04:late.append('h1_already_up_4pct')
+    if number(rv) and rv>=5 and h4.get('breakout20') is True:late.append('volume_spike_after_breakout')
+    if number(buy) and buy<.45:risk.append('verified_sell_pressure')
+    if number(cmf) and cmf<0:risk.append('negative_h1_cmf')
+    if number(buy) and buy>=.55:early.append('verified_buy_pressure')
+    if number(cmf) and cmf>.05:early.append('positive_h1_cmf')
+    if number(h.get('bb_prior_width_percentile')) and h['bb_prior_width_percentile']<=.25:early.append('compressed_h1_band')
+    if (m.get('wyckoff') or {}).get('absorption') is True:early.append('m15_absorption')
+    if number(rv) and 1.3<=rv<5:early.append('moderate_volume_expansion')
+    if buy is None:risk.append('trade_flow_unverified')
+    label='late_or_chase_risk' if late else 'sell_pressure' if 'verified_sell_pressure' in risk else 'early_accumulation_watch' if len(early)>=2 else 'unconfirmed'
+    return {'phase':label,'early':early,'late':late,'risk':risk}
+
+def price_check(rows,markets,tickers,observed_at):
+    refs={r['market']:r for r in rows}
+    if len({t.get('market') for t in tickers})!=len(tickers):raise ValueError('Duplicate ticker')
+    data={t.get('market'):t for t in tickers};result={}
+    for m in sorted(set(markets)):
+        r=refs[m];t=data.get(m) or {};price=t.get('trade_price');base=r.get('price');stamp=t.get('trade_timestamp')
+        if not all(number(v) for v in (price,base,stamp)) or price<=0 or base<=0 or not 0<=observed_at-stamp/1000<=MAX_TICK_AGE:
+            result[m]={'status':'unverified_or_old_trade'};continue
+        drift=price/base-1
+        result[m]={'status':'price_moved' if abs(drift)>=PRICE_DRIFT else 'within_band','price':price,'reference_price':base,'drift':drift,'trade_timestamp_ms':stamp}
+    return result
