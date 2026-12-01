@@ -106,6 +106,8 @@ def score_cohort(rows,labels):
     """Rank before examining labels; unknown outcomes remain in the denominator."""
     if len(rows)<K:
         return None
+    if len({r[0] for r in rows})!=len(rows) or set(labels)!={r[0] for r in rows} or any(x not in (0,1,None) for x in labels.values()):
+        raise ValueError('Labels must match the unique candidate cohort')
     result={}
     for name,idx in [('cross',1),('domestic',2)]:
         picks=sorted(rows,key=lambda r:(-r[idx],r[0]))[:K]
@@ -125,7 +127,7 @@ def evaluate(bundles,archive,end):
         if cutoff not in unique or (published,receipt['artifact_id'])<(unique[cutoff][0],unique[cutoff][2]['artifact_id']):
             unique[cutoff]=(published,report,receipt)
     metrics={v:{k:{'cohorts':0,'selected':0,'pending_cohorts':0,
-              **{n:{'hits':0,'unknown':0} for n in ('cross','domestic','random')}}
+              **{n:{'hits':0,'unknown':0,'precision_bounds':None} for n in ('cross','domestic','random')}}
               for k in TARGETS} for v in SCOPED_VENUES}
     if not unique:
         return metrics,0
