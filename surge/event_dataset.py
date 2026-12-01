@@ -18,7 +18,7 @@ VERSION = 1
 LEADS = (1, 3, 6, 12, 24)
 FEATURES = ('components', 'score', 'forecast', 'reversal', 'risk_score', 'risk_penalty',
             'filters', 'signal_eligible', 'signal', 'trade_warning', 'market_alerts',
-            'last_closed_price')
+            'last_closed_price', 'research_features')
 
 
 class Archive:
@@ -153,7 +153,7 @@ def populate(src, db, start, end):
                'event_definition':'Overlapping entry-to-first-hit intervals, per market and target; not actual onset',
                'lead_definition':'Last publication within one hour before requested lead cutoff; relative to first hit candle open',
                'limitations':['Only confirmed archived production snapshots, including ineligible markets and EUL.',
-                              'Missing outcomes are not negative; no replay, historical raw feature reconstruction or probabilities.',
+                              'Missing outcomes are not negative; no replay, historical raw feature reconstruction or probabilities. Compact raw features are available only after deployment.',
                               'Targets overlap; split by time with embargo before training. Event counts are not independent across targets.',
                               'Event anchors are retrospective descriptions, not tradable signals.']}
     db.executemany('INSERT INTO metadata VALUES (?,?)',
