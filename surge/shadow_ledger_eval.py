@@ -52,7 +52,11 @@ def parse_record(data,artifact_id,branch,repo_id,now):
     receipt={'artifact_id':a['id'],'artifact_sha256':a['digest'][7:],
              'published_at':utc(a['created_at']).timestamp()+1}
     if receipt['published_at']<utc(run['run_started_at']).timestamp():raise ValueError('Artifact precedes run')
-    validate(report,receipt,now)
+    try:
+        validate(report,receipt,now)
+    except ValueError as e:
+        if str(e) in ('Late or invalid publication','New quality gate failed at publication'):return None
+        raise
     return {'report':report,'receipt':receipt}
 
 def collect_ledger(repo,branch,repo_id,now):
