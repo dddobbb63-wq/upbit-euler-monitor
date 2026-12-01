@@ -31,23 +31,10 @@ jobs:
       - name: Install frozen runtime
         run: |
           python -m pip install --only-binary=:all: -r requirements-replay-ml.txt
-      - name: Download exact frozen candidate
+      - name: Load exact frozen candidate from ledger or retained artifact
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p research
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15474435749/zip" > research/frozen.zip
-          echo '7173c3fcf6a094de4292601a5478390de9917d4479bcb935b47075de3970f71f  research/frozen.zip' | sha256sum -c -
-          python - <<'PY'
-          import zipfile,shutil
-          from pathlib import Path
-          with zipfile.ZipFile('research/frozen.zip') as z:
-              n='shadow_candidate.json'
-              if z.namelist().count(n)!=1 or z.getinfo(n).file_size>8*1024*1024:raise ValueError('Invalid candidate member')
-              with z.open(n) as src,Path('research/candidate.json').open('wb') as dst:shutil.copyfileobj(src,dst)
-          PY
-          echo 'cfe73a6c180c5ef1817924194b259cefaaa36e6ee61efd216239a1d718ee7e4e  research/candidate.json' | sha256sum -c -
+        run: python -m surge.shadow_ledger candidate --output research/candidate.json
       - name: Predict from immutable production snapshot
         env:
           GH_TOKEN: ${{ github.token }}
