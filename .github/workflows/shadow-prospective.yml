@@ -1,7 +1,7 @@
 name: Prospective shadow research
 on:
   schedule:
-    - cron: '55 * * * *'
+    - cron: '24 * * * *'
   workflow_dispatch:
   pull_request:
     paths:
