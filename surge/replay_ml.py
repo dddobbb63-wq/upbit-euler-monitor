@@ -184,7 +184,7 @@ def brier(rows,scores,cal=None):
         v.append((p-r[5])**2)
     return sum(v)/len(v) if v else None
 
-def report(db,target,train_end,cal_end,validation_end):
+def report(db,target,train_end,cal_end,validation_end,candles=None):
     meta={k:json.loads(v) for k,v in db.execute("SELECT key,value FROM metadata WHERE key IN ('mode','schema_version','start','end')")}
     if meta.get('mode')!=MODE or meta.get('schema_version')!=1 or target not in TARGETS or TARGETS[target][1] is None:
         raise ValueError('Expected isolated retrospective price-move dataset')
@@ -229,6 +229,10 @@ def report(db,target,train_end,cal_end,validation_end):
     from surge.dual_return import compare as dual_compare
     output['dual_return']=dual_compare(train,cal,val,spec,{n:v[:len(cal)] for n,v in scores.items()},
                                         {n:v[len(cal):] for n,v in scores.items()})
+    if candles is not None:
+        from surge.replay_regime import context,compare as regime_compare
+        ctx=context(db,candles,cal_end,validation_end-DAY)
+        output['regime_audit']=regime_compare(val,{n:v[len(cal):] for n,v in scores.items()},ctx)
     output.update(status='descriptive_validation_only',calibration_support=support(cal),
                   validation_support=support(val),feature_count=len(spec),metrics=result,versions=models['versions'])
     return output
@@ -237,14 +241,22 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--dataset',type=Path,required=True)
     p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--candles',type=Path,help='Verified separate retrospective candle archive')
     p.add_argument('--target',choices=TARGETS,default=TARGET)
     for k in ('train-end','cal-end','validation-end'):p.add_argument('--'+k,type=stamp,required=True)
     a=p.parse_args()
     if a.dataset.resolve()==a.output.resolve():p.error('Separate output required')
     digest=fingerprint(a.dataset)
-    with closing(read_only(a.dataset)) as db:
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        db=stack.enter_context(closing(read_only(a.dataset)))
         db.execute('BEGIN')
-        result=report(db,a.target,a.train_end,a.cal_end,a.validation_end)
+        candles=None
+        if a.candles:
+            if a.candles.resolve() in (a.dataset.resolve(),a.output.resolve()):p.error('Separate candle archive required')
+            candles=stack.enter_context(closing(read_only(a.candles)))
+            candles.execute('BEGIN')
+        result=report(db,a.target,a.train_end,a.cal_end,a.validation_end,candles)
     if fingerprint(a.dataset)!=digest:raise ValueError('Source changed')
     result['dataset_sha256']=digest
     write(a.output,result)

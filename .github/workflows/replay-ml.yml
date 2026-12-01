@@ -37,16 +37,18 @@ jobs:
           import zipfile,shutil
           from pathlib import Path
           with zipfile.ZipFile('research/frozen.zip') as z:
-              n='research/replay.sqlite3'
-              if z.namelist().count(n)!=1 or z.getinfo(n).file_size>512*1024*1024:raise ValueError('Invalid dataset')
-              with z.open(n) as a,Path(n).open('wb') as b:shutil.copyfileobj(a,b)
+              for n,limit in [('research/replay.sqlite3',512*1024*1024),('research/candle_bundle/history.sqlite3',512*1024*1024),('research/candle_bundle/manifest.json',65536)]:
+                  if z.namelist().count(n)!=1 or z.getinfo(n).file_size>limit:raise ValueError('Invalid dataset member')
+                  Path(n).parent.mkdir(parents=True,exist_ok=True)
+                  with z.open(n) as a,Path(n).open('wb') as b:shutil.copyfileobj(a,b)
           PY
+          python -m surge.archive --db research/verified-candles.sqlite3 restore --bundle research/candle_bundle --scope research-90d
       - name: Fit fixed research models and compare on validation only
         env:
           OMP_NUM_THREADS: '1'
           OPENBLAS_NUM_THREADS: '1'
         run: |
-          python -m surge.replay_ml --dataset research/replay.sqlite3 --output research/replay_ml.json --train-end 2026-09-17T00:00:00+00:00 --cal-end 2026-09-28T00:00:00+00:00 --validation-end 2026-10-13T00:00:00+00:00
+          python -m surge.replay_ml --dataset research/replay.sqlite3 --candles research/verified-candles.sqlite3 --output research/replay_ml.json --train-end 2026-09-17T00:00:00+00:00 --cal-end 2026-09-28T00:00:00+00:00 --validation-end 2026-10-13T00:00:00+00:00
       - uses: actions/upload-artifact@v4
         with:
           name: retrospective-ml-${{ github.run_id }}-${{ github.run_attempt }}
