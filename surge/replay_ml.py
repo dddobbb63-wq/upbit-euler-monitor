@@ -223,6 +223,9 @@ def report(db,target,train_end,cal_end,validation_end):
         result[name]=m
         if m['precision_bounds'] and result['random']['precision_bounds'] and result['random']['precision_bounds'][0]>0:
             m['lift_lower_vs_random_expected_known_hits']=m['precision_bounds'][0]/result['random']['precision_bounds'][0]
+    from surge.selective_alerts import compare
+    output['selective_alerts']=compare(cal,val,{n:v[:len(cal)] for n,v in scores.items()},
+                                            {n:v[len(cal):] for n,v in scores.items()})
     output.update(status='descriptive_validation_only',calibration_support=support(cal),
                   validation_support=support(val),feature_count=len(spec),metrics=result,versions=models['versions'])
     return output
