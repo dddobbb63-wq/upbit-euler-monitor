@@ -4,6 +4,10 @@ on:
     - cron: '20 * * * *'
   workflow_dispatch:
     inputs:
+      recovery_scan:
+        description: 'Guarded recovery scan; skip if current production report is fresh.'
+        type: boolean
+        default: false
       backtest_markets:
         description: 'Space-separated KRW cohort for retrospective replay. Leave empty for a scan.'
         type: string
@@ -51,8 +55,34 @@ jobs:
       actions: read
     uses: ./.github/workflows/replay-ml.yml
 
+  recovery-preflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.recovery_scan && inputs.backtest_markets == '' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      needed: ${{ steps.guard.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Recheck freshness inside serialized collector workflow
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m surge.operational_recovery --guard --output research/recovery_guard.json
+          echo "needed=$(python -c 'import json; print(str(json.load(open("research/recovery_guard.json"))["needed"]).lower())')" >> "$GITHUB_OUTPUT"
+
   scan:
-    if: inputs.backtest_markets == '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: recovery-preflight
+    if: ${{ !cancelled() && inputs.backtest_markets == '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && ((!inputs.recovery_scan && needs.recovery-preflight.result == 'skipped') || (inputs.recovery_scan && needs.recovery-preflight.result == 'success' && needs.recovery-preflight.outputs.needed == 'true')) }}
     permissions:
       contents: write
       actions: read
@@ -278,7 +308,7 @@ jobs:
           PYTHON
 
   backtest:
-    if: github.event_name == 'workflow_dispatch' && inputs.backtest_markets != ''
+    if: github.event_name == 'workflow_dispatch' && !inputs.recovery_scan && inputs.backtest_markets != ''
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
