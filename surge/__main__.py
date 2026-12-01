@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
 from pathlib import Path
+from time import monotonic
 
 from collect import WATCH
 from surge import backtest
@@ -46,6 +47,13 @@ def refresh_summary(out, store, as_of):
 
 
 def scan(client, store, out, as_of, trade_pages=8):
+    started = previous = monotonic()
+    stages = {}
+    def mark(name):
+        nonlocal previous
+        now = monotonic()
+        stages[name] = round(now - previous, 3)
+        previous = now
     markets = client.markets()
     if 'KRW-BTC' not in markets:
         raise RuntimeError('Upbit returned no KRW-BTC in the KRW universe')
@@ -59,8 +67,10 @@ def scan(client, store, out, as_of, trade_pages=8):
         raise
     except (OSError, RuntimeError) as error:
         tickers, ticker_error = {}, str(error)
+    mark('market_and_ticker')
     btc = 'KRW-BTC'
     errors = collect_frames(client, store, as_of, [(m, f) for m in sorted(markets) for f in BASE_FRAMES])
+    mark('base_frame_collection')
     issues = {m: check_subframes(store, m, as_of) for m in markets}
     views = {m: {f: store.window(m, f, as_of, {
         int(utc(t).timestamp()) for issue in issues[m] if issue['child'] == f
@@ -72,6 +82,7 @@ def scan(client, store, out, as_of, trade_pages=8):
                         tickers.get(market), errors.get(market), issues[market], flow)
 
     rows = sorted((score(m) for m in markets), key=lambda row: (-row['score'], row['market']))
+    mark('initial_scoring_and_reconciliation')
     forecast_markets = {row['market'] for picks in watch_lists(rows, backtest.K).values() for row in picks}
     reversal_markets = {row['market'] for row in reversal_watch(rows, backtest.K)}
     watch = sorted((WATCH & markets.keys()) | forecast_markets | reversal_markets | {
@@ -82,6 +93,8 @@ def scan(client, store, out, as_of, trade_pages=8):
         errors.setdefault(market, {}).update(m5_errors.get(market, {}))
         views[market]['m5'] = store.window(market, 'm5', as_of)
 
+    mark('watch_m5_collection')
+
     def collect_trade(market):
         if issues[market]:
             return {'status': 'missing', 'reason': 'candle_aggregate_mismatch',
@@ -91,6 +104,7 @@ def scan(client, store, out, as_of, trade_pages=8):
 
     with ThreadPoolExecutor(max_workers=12) as pool:
         flows = dict(zip(watch, pool.map(collect_trade, watch)))
+    mark('trade_collection')
     rows = [score(row['market'], flows[row['market']]) if row['market'] in flows else row for row in rows]
     rows.sort(key=lambda row: (-row['score'], row['market']))
     fresh = sum(r['data_quality']['h1']['contiguous'] > 0 and not r['data_quality']['h1']['api_error']
@@ -99,7 +113,9 @@ def scan(client, store, out, as_of, trade_pages=8):
     if not fresh or failed / len(rows) > .25 or not views[btc]['h1'].bars:
         raise RuntimeError(f'Surge coverage too low to publish: {fresh}/{len(rows)} fresh h1; {failed} API failures')
 
+    mark('final_scoring')
     refresh_summary(out, store, as_of)
+    mark('archived_backtest_refresh')
     available = datetime.now(UTC).isoformat()
     for row in rows:
         row.update(as_of_utc=iso(as_of), available_at_utc=available)
@@ -112,6 +128,8 @@ def scan(client, store, out, as_of, trade_pages=8):
         'market_observed_utc': iso(observed), 'market_count': len(markets), 'fresh_h1_count': fresh,
         'eligible_count': len(eligible), 'signal_count': len(signals),
         'verified_trade_count': sum(f['status'] == 'verified' for f in flows.values()),
+        'timing': {'stage_seconds': stages, 'pre_report_seconds': round(monotonic()-started,3),
+                   'candle_to_available_seconds': round(utc(available).timestamp()-as_of,3)},
         'weights': WEIGHTS, 'ticker_error': ticker_error, 'api_errors': {m: e for m, e in errors.items() if e},
         'signals': signals, 'top_eligible': eligible[:15],
         'forecast_watch': {'status': 'experimental_ranking', 'version': FORECAST_VERSION,
@@ -141,6 +159,8 @@ def scan(client, store, out, as_of, trade_pages=8):
     save_json(out / 'surge_all_scores.json', rows)
     atomic_write(out / 'surge_latest.md', '\n'.join(md) + '\n')
     store.save_scores(as_of, rows)
+    mark('report_and_archive_write')
+    print('Surge stage timings: '+json.dumps({'stage_seconds':stages,'total_seconds':round(monotonic()-started,3)}))
     print(f'Surge: {len(markets)} markets, {fresh} fresh h1, {len(signals)} signals, '
           f'{report["verified_trade_count"]} reconciled trade windows')
 
