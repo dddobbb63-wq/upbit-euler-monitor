@@ -1,22 +1,9 @@
 name: Historical ML model comparison
 on:
-  push:
-    branches:
-      - surge-v6-boosted-replay
-    paths:
-      - 'surge/replay_ml.py'
-      - 'tests/test_replay_ml.py'
-      - 'requirements-replay-ml.txt'
-      - '.github/workflows/replay-ml.yml'
-  pull_request:
-    paths:
-      - 'surge/replay_ml.py'
-      - 'tests/test_replay_ml.py'
-      - 'requirements-replay-ml.txt'
-      - '.github/workflows/replay-ml.yml'
+  workflow_call:
   workflow_dispatch:
 concurrency:
-  group: replay-ml-${{ github.ref }}
+  group: replay-ml-${{ github.run_id }}
   cancel-in-progress: true
 permissions:
   contents: read
