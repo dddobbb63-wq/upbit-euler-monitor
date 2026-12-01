@@ -2,6 +2,7 @@ name: Shadow automatic evaluation
 on:
   schedule:
     - cron: '40 1 * * *'
+    - cron: '40 22 * * *'
   workflow_dispatch:
   pull_request:
     paths:
