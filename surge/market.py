@@ -8,9 +8,11 @@ import math
 from pathlib import Path
 import re
 import sqlite3
+import socket
+import errno
 import threading
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -68,12 +70,28 @@ class Blocked(RuntimeError):
     """Stop after the API explicitly blocks the client."""
 
 
+class TransientFetch(RuntimeError):
+    """Retry budget exhausted for a temporary transport or server failure only."""
+
+
+def retryable_transport(error):
+    if isinstance(error, HTTPError):
+        return 500 <= error.code < 600
+    if isinstance(error, URLError):
+        error = error.reason
+    return (isinstance(error, (TimeoutError, ConnectionError))
+            or isinstance(error, socket.gaierror) and error.errno == socket.EAI_AGAIN
+            or isinstance(error, OSError) and error.errno in
+            (errno.ECONNRESET, errno.ECONNREFUSED, errno.ETIMEDOUT, errno.EHOSTUNREACH, errno.ENETUNREACH))
+
+
 class Upbit:
     def __init__(self, spacing=0.17):
         self.spacing = spacing
         self.lock = threading.Lock()
         self.next_request = 0.0
         self.halted = False
+        self.halt_reason = 'Upbit request halted'
 
     def defer(self, seconds):
         with self.lock:
@@ -83,7 +101,7 @@ class Upbit:
         while True:
             with self.lock:
                 if self.halted:
-                    raise Blocked('Upbit HTTP 418; run halted')
+                    raise Blocked(self.halt_reason)
                 wait = self.next_request - time.monotonic()
                 if wait <= 0:
                     self.next_request = time.monotonic() + self.spacing
@@ -105,10 +123,11 @@ class Upbit:
                         raise ValueError('Expected an array from Upbit')
                     return result
             except HTTPError as error:
-                if error.code == 418:
+                if error.code in (403, 418, 451):
                     with self.lock:
                         self.halted = True
-                    raise Blocked('Upbit HTTP 418; run halted') from error
+                        self.halt_reason = f'Upbit HTTP {error.code}; run halted'
+                    raise Blocked(self.halt_reason) from error
                 if error.code == 429:
                     retry = error.headers.get('Retry-After', '2')
                     try:
@@ -118,6 +137,11 @@ class Upbit:
                             delay = parsedate_to_datetime(retry).timestamp() - time.time()
                         except (ValueError, TypeError):
                             delay = 2
+                    if not math.isfinite(delay) or delay > 30:
+                        with self.lock:
+                            self.halted = True
+                            self.halt_reason = 'Upbit Retry-After exceeds bounded run budget'
+                        raise Blocked(self.halt_reason) from error
                     self.defer(max(2, delay))
                 elif error.code < 500:
                     raise
@@ -126,7 +150,8 @@ class Upbit:
                 last = error
             if attempt < 3:
                 time.sleep(2 ** attempt)
-        raise RuntimeError(f'{path} retries exhausted: {last}') from last
+        failure = TransientFetch if retryable_transport(last) else RuntimeError
+        raise failure(f'{path} retries exhausted: {last}') from last
 
     def markets(self):
         return {
