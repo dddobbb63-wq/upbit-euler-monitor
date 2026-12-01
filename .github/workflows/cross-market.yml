@@ -4,6 +4,10 @@ on:
     - cron: '35 * * * *'
   pull_request:
     paths:
+      - 'surge/spot_futures.py'
+      - 'surge/fusion_artifacts.py'
+      - 'tests/test_spot_futures.py'
+      - 'tests/test_fusion_artifacts.py'
       - 'surge/cross_market.py'
       - 'tests/test_cross_market.py'
       - 'surge/futures.py'
@@ -47,6 +51,8 @@ jobs:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -v
   pilot:
+    outputs:
+      artifact: ${{ steps.cross_report.outputs.artifact-id }}
     needs: test
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -110,6 +116,8 @@ jobs:
           if-no-files-found: error
 
   futures:
+    outputs:
+      artifact: ${{ steps.fusion_inputs.outputs.artifact-id }}
     env:
       OI_SCOPE: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || format('branch-{0}', github.ref_name) }}
     needs: test
@@ -244,7 +252,21 @@ jobs:
           retention-days: 90
           if-no-files-found: warn
 
+      - uses: actions/upload-artifact@v4
+        id: fusion_inputs
+        if: always()
+        with:
+          name: futures-fusion-inputs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            cross-output/futures_latest.json
+            cross-output/derivatives_venues.json
+            cross-output/okx_oi_changes.json
+          retention-days: 90
+          if-no-files-found: warn
+
   okx-flow:
+    outputs:
+      artifact: ${{ steps.flow_report.outputs.artifact-id }}
     needs: test
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -258,6 +280,7 @@ jobs:
           python-version: '3.11'
       - run: python -m surge.okx_flow
       - uses: actions/upload-artifact@v4
+        id: flow_report
         if: always()
         with:
           name: okx-flow-research-${{ github.run_id }}-${{ github.run_attempt }}
@@ -290,6 +313,8 @@ jobs:
           if-no-files-found: warn
 
   liquidation-sample:
+    outputs:
+      artifact: ${{ steps.liquidation_report.outputs.artifact-id }}
     needs: test
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -304,9 +329,88 @@ jobs:
       - run: python -m pip install websocket-client==1.9.0
       - run: python -m surge.okx_liquidations --seconds 60
       - uses: actions/upload-artifact@v4
+        id: liquidation_report
         if: always()
         with:
           name: liquidation-research-${{ github.run_id }}-${{ github.run_attempt }}
           path: cross-output/okx_liquidation_sample.json
           retention-days: 90
           if-no-files-found: warn
+
+  fusion:
+    needs: [test, pilot, futures, okx-flow, liquidation-sample]
+    if: always() && !cancelled() && needs.test.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download exact same-attempt source artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPOT: ${{ needs.pilot.outputs.artifact }}
+          FUTURES: ${{ needs.futures.outputs.artifact }}
+          FLOW: ${{ needs.okx-flow.outputs.artifact }}
+          LIQUIDATION: ${{ needs.liquidation-sample.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          mkdir -p fusion-inputs
+          for group in spot futures flow liquidation; do
+            case "$group" in
+              spot) id="$SPOT"; prefix=cross-market-research ;;
+              futures) id="$FUTURES"; prefix=futures-fusion-inputs ;;
+              flow) id="$FLOW"; prefix=okx-flow-research ;;
+              liquidation) id="$LIQUIDATION"; prefix=liquidation-research ;;
+            esac
+            if [ -z "$id" ]; then
+              echo "Missing source: $group"
+              continue
+            fi
+            [[ "$id" =~ ^[1-9][0-9]*$ ]]
+            expected="$prefix-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            for attempt in 1 2 3 4; do
+              if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > metadata.json &&
+                 jq -e --arg name "$expected" --arg run "$GITHUB_RUN_ID" '.name == $name and (.workflow_run.id|tostring) == $run and .expired == false' metadata.json >/dev/null &&
+                 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "fusion-inputs/$group.zip.tmp" &&
+                 unzip -tq "fusion-inputs/$group.zip.tmp"; then
+                mv "fusion-inputs/$group.zip.tmp" "fusion-inputs/$group.zip"
+                break
+              fi
+              rm -f "fusion-inputs/$group.zip.tmp"
+              if [ "$attempt" = 4 ]; then
+                echo "Artifact verification failed: $group" >&2
+                exit 1
+              fi
+              sleep "$((attempt * 5))"
+            done
+          done
+      - name: Fuse verified source reports
+        env:
+          SPOT: ${{ needs.pilot.outputs.artifact }}
+          FUTURES: ${{ needs.futures.outputs.artifact }}
+          FLOW: ${{ needs.okx-flow.outputs.artifact }}
+          LIQUIDATION: ${{ needs.liquidation-sample.outputs.artifact }}
+          SCOPE: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || format('branch-{0}', github.ref_name) }}
+        run: |
+          python -m surge.fusion_artifacts assemble --directory fusion-inputs --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --scope "$SCOPE" --event "$GITHUB_EVENT_NAME" --spot "$SPOT" --futures "$FUTURES" --flow "$FLOW" --liquidation "$LIQUIDATION" --output cross-output/spot_futures.json
+      - uses: actions/upload-artifact@v4
+        id: fused
+        with:
+          name: spot-futures-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/spot_futures.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Record acknowledged fusion publication
+        env:
+          ARTIFACT_ID: ${{ steps.fused.outputs.artifact-id }}
+        run: python -m surge.fusion_artifacts receipt --report cross-output/spot_futures.json --artifact-id "$ARTIFACT_ID" --output cross-output/fusion_receipt.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spot-futures-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-output/fusion_receipt.json
+          retention-days: 90
+          if-no-files-found: error
