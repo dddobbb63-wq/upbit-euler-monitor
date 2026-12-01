@@ -37,6 +37,9 @@ def validate(report,receipt,now):
     if (not all(finite(x) for x in (t,a,f,pub,now)) or t%HOUR
         or not t<=a<=f<=pub<=now or pub-t>MAX_CANDLE_LAG):
         raise ValueError('Late or invalid publication')
+    q=report.get('quality')
+    if q is not None and (q.get('reasons') or int(pub//HOUR)*HOUR!=t or not finite(q.get('fresh_fraction')) or q['fresh_fraction']<.95):
+        raise ValueError('New quality gate failed at publication')
     if type(receipt.get('artifact_id')) is not int or receipt['artifact_id']<=0 or not hex64(receipt.get('artifact_sha256')):
         raise ValueError('Missing remote artifact identity')
     rows=report['predictions']
