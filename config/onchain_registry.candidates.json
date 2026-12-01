@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "chain_id": 1,
+  "tokens": [
+    {
+      "address": "0x514910771af9ca656af840dff83e8264ecf986ca",
+      "symbol": "LINK",
+      "decimals": 18,
+      "review_status": "pending",
+      "source": "https://docs.chain.link/resources/link-token-contracts",
+      "evidence": [
+        {
+          "kind": "project_documentation",
+          "url": "https://docs.chain.link/resources/link-token-contracts"
+        },
+        {
+          "kind": "explorer",
+          "url": "https://etherscan.io/token/0x514910771af9ca656af840dff83e8264ecf986ca"
+        }
+      ],
+      "review_note": "Official documentation identifies Ethereum chain ID 1, symbol and 18 decimals. RPC preflight and explicit approval pending."
+    }
+  ],
+  "wallets": [
+    {
+      "address": "0x390de26d772d2e2005c6d1d24afc902bae37a4bb",
+      "kind": "exchange",
+      "entity": "Upbit",
+      "review_status": "pending",
+      "source": "https://etherscan.io/address/0x390de26d772d2e2005c6d1d24afc902bae37a4bb",
+      "evidence": [
+        {
+          "kind": "explorer_label",
+          "url": "https://etherscan.io/address/0x390de26d772d2e2005c6d1d24afc902bae37a4bb"
+        }
+      ],
+      "review_note": "Explorer label Upbit 1; current ownership and role unverified."
+    },
+    {
+      "address": "0x88d34944cf554e9cccf4a24292d891f620e9c94f",
+      "kind": "exchange",
+      "entity": "Bithumb",
+      "review_status": "pending",
+      "source": "https://etherscan.io/address/0x88d34944cf554e9cccf4a24292d891f620e9c94f",
+      "evidence": [
+        {
+          "kind": "explorer_label",
+          "url": "https://etherscan.io/address/0x88d34944cf554e9cccf4a24292d891f620e9c94f"
+        }
+      ],
+      "review_note": "Explorer label Bithumb 1; current ownership and role unverified."
+    }
+  ]
+}
