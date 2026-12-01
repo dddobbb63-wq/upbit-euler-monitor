@@ -1,0 +1,54 @@
+name: Historical ML model comparison
+on:
+  pull_request:
+    paths:
+      - 'surge/replay_ml.py'
+      - 'tests/test_replay_ml.py'
+      - 'requirements-replay-ml.txt'
+      - '.github/workflows/replay-ml.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_replay_ml.py -v
+      - run: python -m pip install --only-binary=:all: -r requirements-replay-ml.txt
+      - name: Verify exact frozen dataset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p research
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15465146072/zip" > research/frozen.zip
+          echo 'b57671d71b6007b43e8294064ce34ec90934e24cd9372aa1b423c6e88a9cd1b0  research/frozen.zip' | sha256sum -c -
+          python - <<'PY'
+          import zipfile,shutil
+          from pathlib import Path
+          with zipfile.ZipFile('research/frozen.zip') as z:
+              n='research/replay.sqlite3'
+              if z.namelist().count(n)!=1 or z.getinfo(n).file_size>512*1024*1024:raise ValueError('Invalid dataset')
+              with z.open(n) as a,Path(n).open('wb') as b:shutil.copyfileobj(a,b)
+          PY
+      - name: Fit fixed research models and compare on validation only
+        env:
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          python -m surge.replay_ml --dataset research/replay.sqlite3 --output research/replay_ml.json --train-end 2026-09-17T00:00:00+00:00 --cal-end 2026-09-28T00:00:00+00:00 --validation-end 2026-10-13T00:00:00+00:00
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrospective-ml-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/replay_ml.json
+          retention-days: 90
+          if-no-files-found: error
