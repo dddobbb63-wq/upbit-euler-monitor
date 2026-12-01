@@ -37,10 +37,12 @@ def benchmark(rows, hours=24):
             decoded['research_features']=decode(decoded['research_features'])
         if m!=n or json.loads(a)!=decoded:
             raise ValueError('Round-trip mismatch')
-    def measure(data, path):
+    def measure(data, path, *, rowid=False, page_size=4096):
         start=perf_counter()
         with closing(sqlite3.connect(path)) as db:
-            db.execute('CREATE TABLE scores (as_of INTEGER, market TEXT, payload TEXT, PRIMARY KEY(as_of,market)) WITHOUT ROWID')
+            db.execute(f'PRAGMA page_size={page_size}')
+            suffix = '' if rowid else ' WITHOUT ROWID'
+            db.execute('CREATE TABLE scores (as_of INTEGER, market TEXT, payload TEXT, PRIMARY KEY(as_of,market))'+suffix)
             with db:
                 db.executemany('INSERT INTO scores VALUES (?,?,?)',
                                ((h*3600,m,p) for h in range(hours) for m,p in data))
@@ -54,9 +56,16 @@ def benchmark(rows, hours=24):
     with TemporaryDirectory() as directory:
         a=measure(plain,Path(directory)/'plain.sqlite3')
         b=measure(compact,Path(directory)/'compact.sqlite3')
+        alternatives={}
+        for size in (4096,8192,16384):
+            for rowid in (False,True):
+                for encoding,data in (('plain',plain),('packed',compact)):
+                    key=f'{encoding}_{"rowid" if rowid else "without_rowid"}_{size}'
+                    alternatives[key]=measure(data,Path(directory)/(key+'.sqlite3'),rowid=rowid,page_size=size)
     return {'markets':len(rows),'repeated_hours':hours,'roundtrip_exact':True,'plain':a,'compact':b,
             'sqlite_reduction_pct':round(100*(1-b['sqlite_bytes']/a['sqlite_bytes']),2),
             'json_reduction_pct':round(100*(1-b['score_json_bytes_per_hour']/a['score_json_bytes_per_hour']),2),
+            'alternatives':alternatives,
             'limitations':'Repeated single report in isolated scores-only DB; excludes candles, WAL, actual cache and upload duration; gzip is not GitHub artifact compression.'}
 
 
