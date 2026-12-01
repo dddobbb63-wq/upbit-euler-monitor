@@ -101,6 +101,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--workdir',type=Path,required=True)
+    p.add_argument('--ledger',action='store_true')
     a=p.parse_args()
     repo=os.environ['GITHUB_REPOSITORY']
     meta=api(f'repos/{repo}');branch=meta['default_branch'];repo_id=meta['id']
@@ -112,6 +113,22 @@ def main():
         'eligible_receipts':len(pairs),'excluded':excluded,
         'summary':aggregate([]),'limitations':['No live model promotion. Daily backups may lag; later receipts are pending.',
             'No portfolio execution model; missing outcomes are unknown. Retained artifacts expire.']}
+    if a.ledger:
+        from surge.shadow_ledger_eval import collect_ledger
+        saved,ledger_excluded,ref,n=collect_ledger(repo,branch,repo_id,now)
+        # Preserve earliest record across both sources, without consulting outcomes.
+        combined={}
+        for v in saved+pairs:
+            key=v['receipt']['artifact_id']
+            if key in combined and combined[key]!=v:raise ValueError('Remote and ledger evidence differ')
+            combined[key]=v
+        pairs=choose_earliest(list(combined.values()))
+        output.update(window='all preserved records plus latest 48 successful runs',ledger_commit=ref,
+                      ledger_records=n,ledger_excluded=ledger_excluded,eligible_receipts=len(pairs),
+                      status='awaiting_mature_backup' if pairs else 'no_eligible_prospective_receipts',
+                      limitations=['Archived receipt metadata trusted at ingestion, not independently authenticated after expiration.',
+                                   'Ledger history depends on repository integrity; bounded full read may require partitioning.',
+                                   'No live promotion; daily backup lag and historical candle retention can leave unknowns.'])
     for run in runs(repo,'collect.yml',branch,repo_id,COLLECT_PATH,30):
         aa=artifacts(repo,run,r'surge-history-verified-\d+',250*1024*1024)
         if not aa:continue

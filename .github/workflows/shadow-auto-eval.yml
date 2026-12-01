@@ -6,6 +6,8 @@ on:
   pull_request:
     paths:
       - 'surge/shadow_auto_eval.py'
+      - 'surge/shadow_ledger_eval.py'
+      - 'tests/test_shadow_ledger_eval.py'
       - 'tests/test_shadow_auto_eval.py'
       - '.github/workflows/shadow-auto-eval.yml'
 permissions:
@@ -30,7 +32,7 @@ jobs:
       - name: Authenticate production receipts and evaluate mature observations
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -m surge.shadow_auto_eval --output research/shadow_evaluation.json --workdir research/archive
+        run: python -m surge.shadow_auto_eval --output research/shadow_evaluation.json --workdir research/archive --ledger
       - uses: actions/upload-artifact@v4
         with:
           name: shadow-evaluation-${{ github.run_id }}-${{ github.run_attempt }}
