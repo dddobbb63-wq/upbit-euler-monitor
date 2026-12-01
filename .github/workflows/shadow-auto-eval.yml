@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - 'surge/shadow_auto_eval.py'
+      - 'surge/shadow_miss_audit.py'
+      - 'tests/test_shadow_miss_audit.py'
       - 'surge/shadow_ledger_eval.py'
       - 'tests/test_shadow_ledger_eval.py'
       - 'tests/test_shadow_auto_eval.py'
