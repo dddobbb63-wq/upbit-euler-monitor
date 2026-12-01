@@ -1,0 +1,48 @@
+name: Production operational health
+on:
+  schedule:
+    - cron: '10 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'surge/operational_health.py'
+      - 'tests/test_operational_health.py'
+      - '.github/workflows/operational-health.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: health-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  health:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_operational_health.py -v
+      - name: Inspect actual default branch report and collector runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m surge.operational_health --output research/operational_health.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: operational-health-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/operational_health.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Surface degraded operational state
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('research/operational_health.json'))
+          if r['status']!='healthy':
+              print('::error::Production health degraded: '+', '.join(r['findings']))
+              raise SystemExit(1)
+          PY
