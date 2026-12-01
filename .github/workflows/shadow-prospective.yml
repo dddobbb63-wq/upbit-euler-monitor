@@ -1,0 +1,94 @@
+name: Prospective shadow research
+on:
+  schedule:
+    - cron: '55 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'surge/shadow.py'
+      - 'surge/shadow_receipts.py'
+      - 'tests/test_shadow_receipts.py'
+      - '.github/workflows/shadow-prospective.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: shadow-prospective-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  predict:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_shadow*.py' -v
+      - name: Install frozen runtime
+        run: |
+          python -m pip install --only-binary=:all: -r requirements-replay-ml.txt
+      - name: Download exact frozen candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p research
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15474435749/zip" > research/frozen.zip
+          echo '7173c3fcf6a094de4292601a5478390de9917d4479bcb935b47075de3970f71f  research/frozen.zip' | sha256sum -c -
+          python - <<'PY'
+          import zipfile,shutil
+          from pathlib import Path
+          with zipfile.ZipFile('research/frozen.zip') as z:
+              n='shadow_candidate.json'
+              if z.namelist().count(n)!=1 or z.getinfo(n).file_size>8*1024*1024:raise ValueError('Invalid candidate member')
+              with z.open(n) as src,Path('research/candidate.json').open('wb') as dst:shutil.copyfileobj(src,dst)
+          PY
+          echo 'cfe73a6c180c5ef1817924194b259cefaaa36e6ee61efd216239a1d718ee7e4e  research/candidate.json' | sha256sum -c -
+      - name: Predict from immutable production snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -euo pipefail
+          ref="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/output/surge_all_scores.json?ref=$ref" > research/snapshot.json
+          mode=dry-run
+          if [[ "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_REF_NAME" == main ]]; then mode=prospective; fi
+          python -m surge.shadow "$mode" --candidate research/candidate.json --snapshot research/snapshot.json --source-ref "$ref" --output research/prediction.json
+      - name: Publish research prediction artifact
+        id: receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: shadow-prediction-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Verify remote publication timestamp
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.receipt.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > research/receipt.json
+          python - <<'PY'
+          import json,time
+          from surge.market import utc
+          from surge.shadow_receipts import validate
+          p=json.load(open('research/prediction.json'))
+          a=json.load(open('research/receipt.json'))
+          receipt={'artifact_id':a['id'],'artifact_sha256':a['digest'].removeprefix('sha256:'),'published_at':utc(a['created_at']).timestamp()}
+          if p['mode']=='shadow_prospective_research' and p['status']=='ready_for_receipt':
+              try:
+                  validate(p,receipt,time.time())
+              except ValueError as e:
+                  print('Not eligible for prospective assessment:',str(e))
+              else:print('Prospective receipt accepted')
+          else:print('Diagnostic only:',p['status'])
+          PY
