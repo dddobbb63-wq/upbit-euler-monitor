@@ -14,6 +14,8 @@ on:
       - 'tests/test_okx_flow.py'
       - 'surge/oi_history.py'
       - 'tests/test_oi_history.py'
+      - 'surge/oi_archive.py'
+      - 'tests/test_oi_archive.py'
       - 'surge/cross_backtest.py'
       - 'tests/test_cross_backtest.py'
       - 'surge/okx_liquidations.py'
@@ -27,6 +29,7 @@ on:
         required: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: cross-research-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
   cancel-in-progress: false
@@ -100,6 +103,8 @@ jobs:
           if-no-files-found: error
 
   futures:
+    env:
+      OI_SCOPE: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || format('branch-{0}', github.ref_name) }}
     needs: test
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -112,11 +117,65 @@ jobs:
         with:
           python-version: '3.11'
       - name: Restore research OI history
+        continue-on-error: true
         uses: actions/cache/restore@v4
         with:
           path: .cross-state/oi.sqlite3
           key: cross-oi-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: cross-oi-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}-
+      - name: Validate cached OI history
+        id: oi_check
+        run: |
+          if python -m surge.oi_archive check; then
+            echo 'restore=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'restore=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Locate latest verified backup in this scope
+        id: oi_prior
+        if: steps.oi_check.outputs.restore == 'true'
+        uses: actions/github-script@v7
+        env:
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            for await (const page of github.paginate.iterator(github.rest.actions.listArtifactsForRepo, {owner,repo,per_page:100})) {
+              for (const a of page.data) {
+                const w = a.workflow_run;
+                if (a.expired || !/^oi-history-verified-\d+-\d+$/.test(a.name) || !w ||
+                    w.head_branch !== process.env.HEAD_BRANCH || w.repository_id !== context.payload.repository.id ||
+                    w.head_repository_id !== context.payload.repository.id || w.id === context.runId) continue;
+                const {data:r} = await github.rest.actions.getWorkflowRun({owner,repo,run_id:w.id});
+                if (r.path?.split("@")[0] !== ".github/workflows/cross-market.yml" || r.conclusion !== "success") continue;
+                const same = context.eventName === "pull_request" ? r.event === "pull_request" && r.pull_requests.some(p => p.number === context.issue.number) : ["schedule","workflow_dispatch"].includes(r.event);
+                if (!same) continue;
+                core.setOutput("run-id",w.id);
+                core.setOutput("name",a.name);
+                return;
+              }
+            }
+      - name: Download verified backup
+        if: steps.oi_prior.outputs.run-id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.oi_prior.outputs.name }}
+          run-id: ${{ steps.oi_prior.outputs.run-id }}
+          github-token: ${{ github.token }}
+          path: previous-oi
+      - name: Restore or initialize OI history
+        if: steps.oi_check.outputs.restore == 'true'
+        env:
+          PRIOR_RUN: ${{ steps.oi_prior.outputs.run-id }}
+        run: |
+          if [ -n "$PRIOR_RUN" ]; then
+            python -m surge.oi_archive restore --bundle previous-oi --scope "$OI_SCOPE" --replace
+          elif [ -e .cross-state/oi.sqlite3 ]; then
+            echo 'Invalid cache with no verified backup; refusing to discard history.' >&2
+            exit 1
+          else
+            echo 'Cold start: no retained verified backup found.'
+          fi
       - name: Collect Binance futures (optional venue)
         id: binance_futures
         continue-on-error: true
@@ -129,6 +188,21 @@ jobs:
         id: oi_history
         if: steps.alternatives.outcome == 'success'
         run: python -m surge.oi_history
+      - name: Build verified OI backup
+        if: steps.oi_history.outcome == 'success'
+        run: python -m surge.oi_archive backup --bundle oi-history --scope "$OI_SCOPE"
+      - name: Retain verified OI backup
+        id: oi_backup
+        if: steps.oi_history.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: oi-history-verified-${{ github.run_id }}-${{ github.run_attempt }}
+          path: oi-history/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Restore backup to independent database for verification
+        if: steps.oi_backup.outcome == 'success'
+        run: python -m surge.oi_archive --db restored-oi/oi.sqlite3 restore --bundle oi-history --scope "$OI_SCOPE"
       - name: Save research OI history
         if: steps.oi_history.outcome == 'success'
         uses: actions/cache/save@v4
