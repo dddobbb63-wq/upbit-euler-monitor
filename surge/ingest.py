@@ -5,12 +5,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import math
 
-from surge.market import Blocked, FRAMES, UTC, fetch_frame, iso
+from surge.market import Blocked, TransientFetch, FRAMES, UTC, fetch_frame, iso
 
 BASE_FRAMES = tuple(name for name in FRAMES if name != 'm5')
 
 
-def collect_frames(client, store, as_of, tasks, history_start=None, workers=12):
+def collect_frames(client, store, as_of, tasks, history_start=None, workers=12, recovery_budget=24):
     """Collect a frame once per market, reusing proven ranges in the local archive."""
     requests = []
     for market, name in tasks:
@@ -31,6 +31,7 @@ def collect_frames(client, store, as_of, tasks, history_start=None, workers=12):
         return request[:2], pages, error
 
     errors = {}
+    recovery = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for (market, name), pages, error in pool.map(fetch, requests):
             for bars, coverage in pages:
@@ -39,6 +40,34 @@ def collect_frames(client, store, as_of, tasks, history_start=None, workers=12):
                 raise error
             if error is not None:
                 errors.setdefault(market, {})[name] = str(error)
+                if isinstance(error, TransientFetch):
+                    recovery.append((market, name))
+    # Resume only unproven intervals, once, using the original rate-limited client.
+    # Prefer recent intraday frames; no extra pass for restrictions, 429 exhaustion,
+    # malformed data or known no-trade intervals.
+    priority = {'h1': 0, 'm15': 1, 'h4': 2, 'm5': 3, 'day': 4, 'week': 5, 'month': 6}
+    recovered = 0
+    selected = sorted(set(recovery), key=lambda x: (priority[x[1]], x[0]))[:max(0, recovery_budget)]
+    for market, name in selected:
+        frame = FRAMES[name]
+        end = frame.floor(as_of)
+        lookback = frame.floor(history_start) if history_start is not None else end
+        start = frame.shift(lookback, -frame.count)
+        _, pages, error = fetch((market, name, end, start, store.ranges(market, name)))
+        for bars, coverage in pages:
+            store.save_page(market, name, bars, coverage)
+        if isinstance(error, Blocked):
+            raise error
+        if error is None:
+            # A successful request need not return a candle for every slot.
+            errors[market].pop(name, None)
+            if not errors[market]:
+                errors.pop(market)
+            recovered += 1
+        else:
+            errors[market][name] = str(error)
+    if recovery:
+        print(f'Frame recovery: {len(recovery)} temporary failures, {len(selected)} retried, {recovered} request sequences completed')
     return errors
 
 
