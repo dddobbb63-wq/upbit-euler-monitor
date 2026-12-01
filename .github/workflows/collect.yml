@@ -164,7 +164,7 @@ jobs:
         run: |
           if [ -n "$BACKUP_RUN" ]; then
             python -m surge.archive restore --bundle previous-surge-history --scope "$ARCHIVE_SCOPE" --replace
-            python -c 'import json; print(json.load(open("previous-surge-history/manifest.json"))["created_at_utc"][:10])' > .surge-state/last-backup
+            python -m surge.backup_schedule --manifest previous-surge-history/manifest.json > .surge-state/last-backup
           elif [ -e .surge-state/history.sqlite3 ]; then
             echo 'Invalid SQLite cache and no validated backup available.' >&2
             exit 1
@@ -232,9 +232,9 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          day="$(date -u +%F)"
+          slot="$(python -m surge.backup_schedule)"
           last="$(cat .surge-state/last-backup 2>/dev/null || true)"
-          if [ "$EVENT_NAME" != 'schedule' ] || [ "$last" != "$day" ]; then
+          if [ "$EVENT_NAME" != 'schedule' ] || [ "$last" != "$slot" ]; then
             python -m surge.archive backup --bundle surge-history --scope "$ARCHIVE_SCOPE"
             echo 'created=true' >> "$GITHUB_OUTPUT"
           fi
@@ -247,9 +247,9 @@ jobs:
           path: surge-history/
           retention-days: 90
           if-no-files-found: error
-      - name: Mark completed daily backup
+      - name: Mark completed backup slot
         if: steps.durable.outputs.artifact-id != ''
-        run: python -c 'import json; print(json.load(open("surge-history/manifest.json"))["created_at_utc"][:10])' > .surge-state/last-backup
+        run: python -m surge.backup_schedule --manifest surge-history/manifest.json > .surge-state/last-backup
       - name: Save Surge history cache
         if: ${{ !cancelled() && steps.surge.outcome == 'success' }}
         uses: actions/cache/save@v4
