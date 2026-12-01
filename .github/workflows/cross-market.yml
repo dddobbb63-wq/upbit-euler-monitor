@@ -16,6 +16,8 @@ on:
       - 'tests/test_oi_history.py'
       - 'surge/oi_archive.py'
       - 'tests/test_oi_archive.py'
+      - 'surge/cross_publication_eval.py'
+      - 'tests/test_cross_publication_eval.py'
       - 'surge/cross_backtest.py'
       - 'tests/test_cross_backtest.py'
       - 'surge/okx_liquidations.py'
@@ -72,6 +74,8 @@ jobs:
         env:
           ARTIFACT_ID: ${{ steps.cross_report.outputs.artifact-id }}
           RUN_ID: ${{ github.run_id }}
+          RUN_SCOPE: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || format('branch-{0}', github.ref_name) }}
+          RUN_EVENT: ${{ github.event_name }}
         run: |
           python - <<'PY'
           import json, os, hashlib
@@ -86,6 +90,9 @@ jobs:
               raise ValueError('invalid report chronology')
           receipt = {'artifact_id': os.environ['ARTIFACT_ID'],
                      'run_id': os.environ['RUN_ID'],
+                     'scope': os.environ['RUN_SCOPE'],
+                     'event': os.environ['RUN_EVENT'],
+                     'available_at_utc': data['available_at_utc'],
                      'as_of_utc': data['as_of_utc'],
                      'publication_confirmed_utc': now.isoformat(),
                      'cutoff_to_publication_seconds': (now-cutoff).total_seconds(),
