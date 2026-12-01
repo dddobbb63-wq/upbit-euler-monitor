@@ -1,0 +1,97 @@
+name: Production ML readiness audit
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/ml-production-audit.yml'
+      - 'surge/ml_readiness.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Locate verified production backup
+        id: backup
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner,repo}=context.repo;
+            const branch=context.payload.repository.default_branch;
+            const repoId=context.payload.repository.id;
+            const {data}=await github.rest.actions.listWorkflowRuns({
+              owner,repo,workflow_id:'collect.yml',branch,status:'success',per_page:30
+            });
+            const runs=data.workflow_runs;
+            if(!Array.isArray(runs))throw new Error('Unexpected workflow run response');
+            for(const run of runs){
+              if(!run || !['schedule','workflow_dispatch'].includes(run.event) ||
+                 run.head_branch!==branch || run.head_repository?.id!==repoId ||
+                 run.repository?.id!==repoId || run.path?.split('@')[0]!=='.github/workflows/collect.yml')continue;
+              const {data}=await github.rest.actions.listWorkflowRunArtifacts({owner,repo,run_id:run.id,per_page:100});
+              const candidates=data.artifacts.filter(a=>/^surge-history-verified-\d+$/.test(a.name)&&!a.expired&&a.size_in_bytes<=250*1024*1024);
+              candidates.sort((a,b)=>b.id-a.id);
+              if(candidates.length){
+                const a=candidates[0];
+                core.setOutput('id',String(a.id));
+                core.setOutput('run',String(run.id));
+                core.setOutput('scope','branch-'+branch);
+                return;
+              }
+            }
+            core.notice('No eligible production backup in last 30 successful runs');
+      - name: Audit verified production history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_ID: ${{ steps.backup.outputs.id }}
+          BACKUP_RUN: ${{ steps.backup.outputs.run }}
+          BACKUP_SCOPE: ${{ steps.backup.outputs.scope }}
+        run: |
+          set -euo pipefail
+          mkdir -p research
+          if [ -z "$BACKUP_ID" ]; then
+            echo '{"status":"no_verified_production_backup"}' > research/production_readiness.json
+          else
+            [[ "$BACKUP_ID" =~ ^[0-9]+$ && "$BACKUP_RUN" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$BACKUP_ID/zip" > backup.zip
+            python - <<'PY'
+          from pathlib import Path
+          import shutil,zipfile
+          with zipfile.ZipFile('backup.zip') as z:
+              if set(z.namelist())!={'history.sqlite3','manifest.json'} or len(z.infolist())!=2:
+                  raise ValueError('Unexpected backup members')
+              for n,limit in [('history.sqlite3',1024*1024*1024),('manifest.json',65536)]:
+                  if z.getinfo(n).file_size>limit:raise ValueError('Backup exceeds bound')
+                  p=Path('verified')/n
+                  p.parent.mkdir(exist_ok=True)
+                  with z.open(n) as a,p.open('wb') as b:shutil.copyfileobj(a,b)
+          PY
+            python -m surge.archive --db research/history.sqlite3 restore --bundle verified --scope "$BACKUP_SCOPE"
+            python -m surge.ml_readiness --source research/history.sqlite3 --output research/production_readiness.json
+            python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path('research/production_readiness.json')
+          d=json.loads(p.read_text())
+          m=json.loads(Path('verified/manifest.json').read_text())
+          d.update(backup_run_id=os.environ['BACKUP_RUN'],backup_artifact_id=os.environ['BACKUP_ID'],
+                   backup_created_at_utc=m['created_at_utc'],backup_sha256=m['sha256'])
+          p.write_text(json.dumps(d,indent=2))
+          PY
+          fi
+          cat research/production_readiness.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: production-ml-readiness-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/production_readiness.json
+          retention-days: 30
+          if-no-files-found: error
