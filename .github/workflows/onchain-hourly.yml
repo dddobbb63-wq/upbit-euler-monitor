@@ -1,0 +1,80 @@
+name: Ethereum hourly research
+on:
+  schedule:
+    - cron: '50 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'surge/onchain*.py'
+      - 'tests/test_onchain*.py'
+      - 'config/onchain_registry*.json'
+      - '.github/workflows/onchain-hourly.yml'
+permissions:
+  contents: read
+concurrency:
+  group: onchain-hourly-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -v
+  hourly:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Collect reviewed hourly window
+        env:
+          ETH_RPC_URL: ${{ secrets.ETH_RPC_URL }}
+          ETH_RPC_SECONDARY_URL: ${{ secrets.ETH_RPC_SECONDARY_URL }}
+        run: |
+          python -m surge.onchain_hourly --registry config/onchain_registry.candidates.json --output research/onchain_hourly.json
+      - uses: actions/upload-artifact@v4
+        id: report
+        with:
+          name: ethereum-hourly-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/onchain_hourly.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Record acknowledged publication
+        env:
+          ARTIFACT_ID: ${{ steps.report.outputs.artifact-id }}
+        run: |
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from datetime import datetime,timezone
+          p=Path('research/onchain_hourly.json')
+          raw=p.read_bytes()
+          d=json.loads(raw)
+          now=datetime.now(timezone.utc)
+          if datetime.fromisoformat(d['available_at_utc'])>now or not os.environ['ARTIFACT_ID'].isdigit():
+              raise ValueError('Invalid publication')
+          receipt={'schema_version':'ethereum-hourly-receipt-0.1',
+                   'scope':'branch-main','event':os.environ['GITHUB_EVENT_NAME'],
+                   'run_id':os.environ['GITHUB_RUN_ID'],'run_attempt':os.environ['GITHUB_RUN_ATTEMPT'],
+                   'artifact_id':os.environ['ARTIFACT_ID'],'report_sha256':hashlib.sha256(raw).hexdigest(),
+                   'window_end_utc':d['window_end_utc'],'status':d['status'],
+                   'publication_confirmed_utc':now.isoformat()}
+          Path('research/onchain_hourly_receipt.json').write_text(json.dumps(receipt,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ethereum-hourly-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/onchain_hourly_receipt.json
+          retention-days: 90
+          if-no-files-found: error
