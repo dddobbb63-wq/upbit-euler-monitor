@@ -39,6 +39,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -v
+      - name: Measure compact research storage on committed report
+        run: python -m surge.storage_benchmark --hours 24
 
   scan:
     if: inputs.backtest_markets == '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -205,10 +207,28 @@ jobs:
           key: surge-v3-${{ runner.os }}-${{ env.ARCHIVE_SCOPE }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Download history for recovery test
         if: github.event_name == 'pull_request' && steps.durable.outputs.artifact-id != ''
-        uses: actions/download-artifact@v4
-        with:
-          name: surge-history-verified-${{ github.run_attempt }}
-          path: restored-surge-bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.durable.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          for attempt in 1 2 3 4; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > restored-surge.zip.tmp &&
+                unzip -tq restored-surge.zip.tmp; then
+              mv restored-surge.zip.tmp restored-surge.zip
+              break
+            fi
+            rm -f restored-surge.zip.tmp
+            if [ "$attempt" = 4 ]; then
+              echo 'Unable to download verified backup by artifact ID.' >&2
+              exit 1
+            fi
+            sleep "$((attempt * 5))"
+          done
+          mkdir -p restored-surge-bundle
+          unzip -p restored-surge.zip history.sqlite3 > restored-surge-bundle/history.sqlite3
+          unzip -p restored-surge.zip manifest.json > restored-surge-bundle/manifest.json
       - name: Restore history into an empty database
         if: github.event_name == 'pull_request' && steps.durable.outputs.artifact-id != ''
         run: |
