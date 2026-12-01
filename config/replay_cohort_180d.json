@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "mode": "retrospective_candle_only",
+  "end_utc": "2026-11-01T00:00:00+00:00",
+  "days": 180,
+  "markets": [
+    "KRW-STORJ",
+    "KRW-ANKR",
+    "KRW-CHZ",
+    "KRW-CTC",
+    "KRW-GLM",
+    "KRW-HIVE",
+    "KRW-ICX",
+    "KRW-IOST",
+    "KRW-KNC",
+    "KRW-LOOM",
+    "KRW-MTL",
+    "KRW-ZRX"
+  ],
+  "reference": "KRW-BTC",
+  "selection": "Exploratory convenience cohort of smaller historical KRW symbols, frozen before this run; listing continuity not assumed, unavailable markets retained as missing. Not a random sample."
+}
