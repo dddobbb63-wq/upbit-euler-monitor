@@ -15,6 +15,15 @@ class ReplayMLTests(unittest.TestCase):
         spec=fit_spec([a,b,c])
         self.assertEqual(spec[FEATURES[0]],(3,1))
         self.assertEqual(vector(row(0,'D',None,None),spec),[0.,1.]*len(spec))
+    def test_class_coverage_not_hidden_by_imbalance(self):
+        rows=[row(i*3600,'A',0,1) for i in range(10)]+[row(0,'B',1,None)]
+        self.assertEqual(fit_spec(rows),{})
+    def test_episode_recall(self):
+        rows=[row(0,m,y) for m,y in [('A',1),('B',None),('C',0),('D',1)]]
+        a=metrics(rows,[4,3,2,1])
+        self.assertEqual(a['positive_episode_count'],2)
+        self.assertEqual(a['detected_episode_count'],1)
+        self.assertEqual(a['episode_recall'],.5)
     def test_support_gate(self):
         self.assertFalse(ready(support([row(0,'A',1)])))
         self.assertTrue(ready({'positive':100,'negative':100,'days':30,'episodes':30}))
