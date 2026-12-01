@@ -76,14 +76,28 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > research/receipt.json
+          # Artifact API metadata may lag successful blob finalization.
+          for attempt in 1 2 3 4 5; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > research/receipt.tmp; then
+              mv research/receipt.tmp research/receipt.json
+              break
+            fi
+            rm -f research/receipt.tmp
+            sleep "$((attempt * 3))"
+          done
+          test -s research/receipt.json
           python - <<'PY'
-          import json,time
+          import json,time,os
           from surge.market import utc
           from surge.shadow_receipts import validate
           p=json.load(open('research/prediction.json'))
           a=json.load(open('research/receipt.json'))
-          receipt={'artifact_id':a['id'],'artifact_sha256':a['digest'].removeprefix('sha256:'),'published_at':utc(a['created_at']).timestamp()}
+          run=a.get('workflow_run') or {}
+          if (a['id']!=int(os.environ['ARTIFACT_ID']) or run.get('id')!=int(os.environ['GITHUB_RUN_ID']) or a.get('expired') or not a.get('digest','').startswith('sha256:')):
+              raise ValueError('Unexpected remote artifact identity')
+          # GitHub metadata is second-resolution: use the upper bound.
+          receipt={'artifact_id':a['id'],'artifact_sha256':a['digest'].removeprefix('sha256:'),'published_at':utc(a['created_at']).timestamp()+1}
+          time.sleep(max(0,min(2,receipt['published_at']-time.time())))
           if p['mode']=='shadow_prospective_research' and p['status']=='ready_for_receipt':
               try:
                   validate(p,receipt,time.time())
