@@ -10,6 +10,7 @@ from pathlib import Path
 from surge.archive import read_only
 from surge.backtest import DAY,HOUR,K,first_open_after
 from surge.market import utc
+from surge.shadow_quality import quality,phase,price_check
 from surge.ml_logistic import fingerprint,write,predict
 from surge.replay_dataset import MODE,FEATURES,REQUIRED,feature_row
 from surge.replay_ml import load,support,ready,fit_spec,model_scores,vector,TARGET
@@ -102,12 +103,14 @@ def infer(candidate,rows,candidate_hash,source_hash,source_ref):
     rankings={n:[r['market'] for r in sorted(predictions,key=lambda r:(-r[n],r['market']))[:K]]
               for n in ('baseline','logistic','lightgbm','xgboost','ensemble')}
     finished=datetime.now(timezone.utc).timestamp()
+    q=quality(rows,t,finished)
     return {'schema_version':1,'mode':'shadow_dry_run_only','target':TARGET,
             'status':'insufficient_candidates' if not predictions else 'stale_source' if finished-t>MAX_CANDLE_LAG else 'dry_run',
             'source_reference':source_ref,'source_sha256':source_hash,'candidate_sha256':candidate_hash,
             'as_of':t,'available_at':a,'inference_completed_at':finished,
             'candle_age_seconds':finished-t,'candidate_count':len(eligible),
-            'exclusions':excluded,'rankings':rankings,'predictions':predictions,
+            'exclusions':excluded,'rankings':rankings,'predictions':predictions,'quality':q,
+            'phase_diagnostics':{r['market']:phase(r) for r in rows if r['market'] in {m for picks in rankings.values() for m in picks}},
             'limitations':['Dry run only: no prospective publication receipt or outcomes.',
                            'Scores are research rankings, not calibrated probabilities.',
                            'Same common eligible cohort; no change to live reports or alerts.']}
@@ -136,7 +139,8 @@ def main():
             from surge.shadow_receipts import MODEL_SHA
             if result['candidate_sha256']!=MODEL_SHA:raise ValueError('Unexpected frozen model')
             result['mode']='shadow_prospective_research'
-            if result['status']=='dry_run':result['status']='ready_for_receipt'
+            if result['status']=='dry_run':
+                result['status']='quality_blocked' if result['quality']['reasons'] else 'ready_for_receipt'
             result['limitations']=['Research only; remote artifact creation time is the earliest admissible publication.',
                                    'No live alerts or calibrated probabilities; late reports excluded.']
     write(a.output,result)
