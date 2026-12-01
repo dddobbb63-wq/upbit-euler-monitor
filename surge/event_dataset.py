@@ -1,5 +1,6 @@
 """Research-only point-in-time dataset derived from confirmed Surge publications."""
 import argparse
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import datetime
@@ -40,8 +41,10 @@ def observations(db, start, end):
         published = utc(stamp).timestamp()
         available = utc(row['available_at_utc']).timestamp()
         if not (market.startswith('KRW-') and market == row['market'] and
-                t <= available <= published < end and reference):
+                t <= available <= published and reference):
             raise ValueError(f'Invalid publication chronology or provenance: {market} {t}')
+        if published >= end:
+            continue
         features = {key: row.get(key) for key in FEATURES}
         yield t, market, published, available, reference, features
 
@@ -61,6 +64,7 @@ def build(source, destination, start, end):
     with TemporaryDirectory(dir=destination.parent) as temp:
         path = Path(temp) / 'dataset.sqlite3'
         with closing(read_only(source)) as src, closing(sqlite3.connect(path)) as db:
+            src.execute('BEGIN')  # consistent read snapshot across all source tables
             summary = populate(src, db, start, end)
             db.commit()
             if db.execute('PRAGMA integrity_check').fetchone() != ('ok',):
@@ -97,7 +101,17 @@ def populate(src, db, start, end):
     for market, rows in groups.items():
         # Labels are computed from subsequently observed candles, never from features.
         # Include the full parent hour of every possible entry for reconciliation.
-        bars = archived_label_bars(Archive(src), market, start // HOUR * HOUR, end)
+        archive = Archive(src)
+        left = start // HOUR * HOUR
+        bars = archived_label_bars(archive, market, left, end)
+        # The existing replay helper rejects mismatches only when both ranges
+        # are known. Here additionally require proven parent and child coverage.
+        parents = {b.t for b in archive.bars(market, 'h1', left, end)}
+        ranges = [archive.ranges(market, frame) for frame in ('h1', 'm15')]
+        verified = {h for h in parents if all(any(a <= h and h + HOUR <= b for a,b in rr) for rr in ranges)}
+        bars = {t:b for t,b in bars.items() if t // HOUR * HOUR in verified}
+        timeline = sorted((pub,t) for t,pub,_ in rows)
+        stamps = [pub for pub,_ in timeline]
         positives = defaultdict(list)
         for t, pub, f in rows:
             signal = Signal(t, market, {}, False, first_open_after(pub), published_at=pub)
@@ -125,8 +139,8 @@ def populate(src, db, start, end):
                     # opening, ensuring the requested minimum lead is not overstated.
                     anchor = first_hit - STEP
                     cutoff = anchor - hours * HOUR
-                    eligible = [(pub,t) for t,pub,_ in rows if cutoff-HOUR < pub <= cutoff]
-                    latest = max(eligible, default=None)
+                    i = bisect_right(stamps, cutoff) - 1
+                    latest = timeline[i] if i >= 0 and stamps[i] > cutoff-HOUR else None
                     db.execute('INSERT INTO event_leads VALUES (?,?,?,?,?,?)',
                                (market,key,event_id,hours,latest[1] if latest else None,
                                 anchor-latest[0] if latest else None))
