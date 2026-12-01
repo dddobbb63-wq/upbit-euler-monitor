@@ -62,7 +62,7 @@ def fit_spec(rows):
     spec={}
     for k in FEATURES:
         values=[r[4][k] for r in known if r[4][k] is not None]
-        if known and len(values)/len(known)>=MIN_COVERAGE:
+        if known and all(sum(r[4][k] is not None for r in known if r[5]==y) >= MIN_COVERAGE * sum(r[5]==y for r in known) for y in (0,1)) and values:
             med=median(values)
             spec[k]=(med,median(abs(x-med) for x in values) or 1.)
     return spec
@@ -112,11 +112,16 @@ def metrics(rows,scores):
     if len(rows)!=len(scores) or any(not math.isfinite(p) for p in scores):
         raise ValueError('Invalid prediction vector')
     selected=hits=unknown=positive=negative=fp=cohorts=0
+    all_episodes=defaultdict(list); detected_episodes=defaultdict(list)
+    days=set()
     returns=[];leads=[];pairs=[]
     for _,group in groupby(zip(rows,scores),key=lambda p:p[0][0]):
         g=list(group)
         if len(g)<K:continue
         cohorts+=1
+        days.add(int(g[0][0][2]//DAY))
+        for r,p in g:
+            if r[5]==1:all_episodes[r[1]].append((r[6],r[7]))
         picks=sorted(g,key=lambda p:(-p[1],p[0][1]))[:K]
         positive+=sum(r[5]==1 for r,p in g)
         negative+=sum(r[5]==0 for r,p in g)
@@ -128,9 +133,17 @@ def metrics(rows,scores):
                 returns.append(r[8])
                 if r[5]:
                     hits+=1
+                    detected_episodes[r[1]].append((r[6],r[7]))
                     leads.append(max(0,r[7]-900-r[2])/60)
                 else:fp+=1
-    return {'cohorts':cohorts,'selected':selected,'hits':hits,'unknown':unknown,
+    episodes=detected=0
+    for market,windows in all_episodes.items():
+        for start,first,last,n in cluster(windows):
+            episodes+=1
+            detected+=any(start<=entry<last and hit<=last for entry,hit in detected_episodes[market])
+    return {'cohorts':cohorts,'days':len(days),'selected':selected,'hits':hits,'unknown':unknown,
+            'positive_episode_count':episodes,'detected_episode_count':detected,
+            'episode_recall':detected/episodes if episodes else None,
             'precision_bounds':[hits/selected,(hits+unknown)/selected] if selected else None,
             'recall_known_opportunities':hits/positive if positive else None,
             'false_positive_rate_known':fp/negative if negative else None,
@@ -189,14 +202,16 @@ def report(db,target,train_end,cal_end,validation_end):
               'No reserved outcome rows read; earlier aggregate whole-period labels were visible.',
               'Fixed hyperparameters and ablations; validation comparisons descriptive, no promotion.',
               'Unknowns retained in precision denominator; other metrics known-only.',
-              'Recall counts repeated opportunities, not distinct events; target net return is not portfolio P&L.',
+              'Opportunity recall counts repeated windows; episode recall counts overlapping clusters within comparable cohorts only. Target net return is not portfolio P&L.',
               'Calibration estimates not validated live probabilities; no cross-exchange or onchain inputs.']}
     if not ready(s):return output
     spec=fit_spec(train)
     if not spec:return output
     cal=load(db,target,train_end,cal_end-DAY)
     val=load(db,target,cal_end,validation_end-DAY)
-    if not val:return output
+    if not val:
+        output['status']='insufficient_validation_data'
+        return output
     scores,models=model_scores(train,cal+val,spec)
     result={'baseline':metrics(val,[r[3] for r in val]),'random':random_metrics(val)}
     for name,values in scores.items():
@@ -206,6 +221,8 @@ def report(db,target,train_end,cal_end,validation_end):
             c=calibrate([(p,r[5]) for p,r in zip(cv,cal) if r[5] is not None])
             m.update(calibration=c,raw_brier=brier(val,vv),calibrated_brier=brier(val,vv,c) if c else None)
         result[name]=m
+        if m['precision_bounds'] and result['random']['precision_bounds'] and result['random']['precision_bounds'][0]>0:
+            m['lift_lower_vs_random_expected_known_hits']=m['precision_bounds'][0]/result['random']['precision_bounds'][0]
     output.update(status='descriptive_validation_only',calibration_support=support(cal),
                   validation_support=support(val),feature_count=len(spec),metrics=result,versions=models['versions'])
     return output
