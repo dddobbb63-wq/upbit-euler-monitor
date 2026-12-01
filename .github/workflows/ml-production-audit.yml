@@ -28,11 +28,13 @@ jobs:
             const {owner,repo}=context.repo;
             const branch=context.payload.repository.default_branch;
             const repoId=context.payload.repository.id;
-            const runs=await github.paginate(github.rest.actions.listWorkflowRuns,{
+            const {data}=await github.rest.actions.listWorkflowRuns({
               owner,repo,workflow_id:'collect.yml',branch,status:'success',per_page:30
-            },(response,done)=>{done();return response.data.workflow_runs;});
+            });
+            const runs=data.workflow_runs;
+            if(!Array.isArray(runs))throw new Error('Unexpected workflow run response');
             for(const run of runs){
-              if(!['schedule','workflow_dispatch'].includes(run.event) ||
+              if(!run || !['schedule','workflow_dispatch'].includes(run.event) ||
                  run.head_branch!==branch || run.head_repository?.id!==repoId ||
                  run.repository?.id!==repoId || run.path?.split('@')[0]!=='.github/workflows/collect.yml')continue;
               const {data}=await github.rest.actions.listWorkflowRunArtifacts({owner,repo,run_id:run.id,per_page:100});
