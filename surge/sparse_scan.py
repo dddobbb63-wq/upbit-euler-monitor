@@ -9,6 +9,8 @@ from surge.sparse_research import sparse_window, research_features, reversal_pri
 
 def run(client, store, limit=12):
     markets = client.markets()
+    if 'KRW-BTC' not in markets:
+        raise RuntimeError('KRW universe unavailable')
     observed = int(datetime.now(UTC).timestamp())
     cutoff = FRAMES['h1'].floor(observed)
     names = ('week','day','h4','h1','m15')
@@ -34,6 +36,9 @@ def run(client, store, limit=12):
         rows.append({'market':market,'market_alerts':alerts,'trade_warning':bool(event.get('warning')),
                      'sparse_reversal':reversal_priority(features,quality) if not issues else None,
                      'quality':quality,'aggregate_issues':issues})
+    fresh = sum(bool(r['quality']['h1']['normalized_contiguous']) and not r['quality']['h1']['api_error'] for r in rows)
+    if fresh < .75 * len(rows):
+        raise RuntimeError(f'Insufficient research coverage: {fresh}/{len(rows)}')
     watch = select_research_watch(rows,observed,int(datetime.now(UTC).timestamp()),limit)
     fast_cutoff = FRAMES['m5'].floor(int(datetime.now(UTC).timestamp()))
     fast_errors = collect_frames(client,store,fast_cutoff,[(r['market'],f) for r in watch for f in ('m5','m15')])
@@ -48,7 +53,7 @@ def run(client, store, limit=12):
             row['trade_flow'] = research_trade_flow(client,m,cutoff,views[m])
     return {'status':'research_only','as_of_utc':iso(cutoff),'market_observed_utc':iso(observed),
             'fast_as_of_utc':iso(fast_cutoff),'available_at_utc':datetime.now(UTC).isoformat(),
-            'market_count':len(rows),'watch':watch,'rows':rows}
+            'market_count':len(rows),'fresh_h1_count':fresh,'watch':watch,'rows':rows}
 
 def main():
     p = argparse.ArgumentParser()

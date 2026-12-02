@@ -1,6 +1,10 @@
 name: Sparse research live trial
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'surge/sparse_scan.py'
+      - '.github/workflows/sparse-trial.yml'
 permissions:
   contents: read
 concurrency:
