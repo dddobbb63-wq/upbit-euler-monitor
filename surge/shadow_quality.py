@@ -68,14 +68,25 @@ def frame_verified(row,name):
     return (type(q.get('contiguous')) is int and q['contiguous']>0
             and q.get('unverified_intervals')==0 and not q.get('api_error'))
 
+def indicator_suffix_verified(row,name):
+    # Indicators in scoring use only the latest contiguous suffix. A short
+    # listing's unknown older history is not part of those calculations.
+    q=(row.get('data_quality') or {}).get(name) or {}
+    return (type(q.get('contiguous')) is int and q['contiguous']>=45
+        and type(q.get('observed')) is int and q['observed']>=q['contiguous']
+        and not q.get('api_error')
+        and not any(i.get('parent')==name or i.get('child')==name for i in row.get('aggregate_mismatches',[])))
+
 def dormant_watch(row):
     """Research-only two pattern families. Missing candles never become signals."""
     tf=row.get('timeframes') or {}; q=row.get('data_quality') or {}
-    flags=[]; ignored=[]
+    flags=[]; ignored=[]; suffix_only=[]
     for name in ('h4','day'):
         f=tf.get(name) or {}
         if not frame_verified(row,name):
-            ignored.append(name);continue
+            if not indicator_suffix_verified(row,name):
+                ignored.append(name);continue
+            suffix_only.append(name)
         rv=f.get('rvol20'); bb=f.get('bb_prior_width_percentile')
         if number(rv) and 0<=rv<=.3:flags.append(name+'_volume_drought')
         if number(bb) and 0<=bb<=.25:flags.append(name+'_compression')
@@ -101,8 +112,9 @@ def dormant_watch(row):
     else:status='unconfirmed'
     gap_frames=[n for n in ('h1','m15') if frame_verified(row,n) and (q.get(n) or {}).get('no_trade_intervals',0)>0]
     day=q.get('day') or {}
-    short_history=(type(day.get('observed')) is int and day['observed']<60)
-    return {'flags':flags,'families':family,'status':status,'coverage_checked':not ignored,
+    short_history=(type(day.get('observed')) is int and day['observed']<200)
+    return {'flags':flags,'families':family,'status':status,'coverage_checked':not ignored and not suffix_only,
+        'verified_indicator_suffix_only':suffix_only,
         'unverified_frames':ignored,'known_no_trade_frames':gap_frames,
         'short_history_proxy':short_history,'research_only':True,
         'live_eligible':row.get('signal_eligible') is True}
