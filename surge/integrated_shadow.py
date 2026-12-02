@@ -72,6 +72,7 @@ def assemble(market,chain,now):
     if market['mode']!='cross_venue_snapshot_research_only':raise ValueError('Unexpected market mode')
     cutoff=timestamp(market['cutoff_utc'])
     if cutoff%STEP or cutoff>now:raise ValueError('Invalid market cutoff')
+    cutoff=int(cutoff)  # Timestamp parsing returns float; range() requires integer slots.
     if set(market['rows'])!=set(ASSETS):raise ValueError('Unexpected market universe')
     rows=[];counts=Counter()
     for asset in ASSETS:
