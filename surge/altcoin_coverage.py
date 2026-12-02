@@ -49,8 +49,8 @@ def discover(venue):
     if venue in ('upbit','bithumb'):
         return listing(venue,get(venue,'/market/all',is_details='true'))
     if venue=='binance':
-        # Entire spot metadata may exceed the bounded response size; restrict
-        # by quote currency through returned metadata, not inferred listings.
+        # Spot metadata with permission sets omitted reduces payload size.
+        # Avoid symbols=[...] because one delisted pair can invalidate the entire request.
         return listing(venue,get(venue,'/exchangeInfo',permissions='SPOT',showPermissionSets='false'))
     return listing(venue,get(venue,'/products'))
 
