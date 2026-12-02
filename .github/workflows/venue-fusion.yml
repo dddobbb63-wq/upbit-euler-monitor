@@ -1,0 +1,48 @@
+name: Frozen cross-venue fusion ranking research
+on:
+  pull_request:
+    paths:
+      - 'surge/venue_fusion.py'
+      - 'surge/venue_fusion_replay.py'
+      - 'tests/test_venue_fusion.py'
+      - '.github/workflows/venue-fusion.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: venue-fusion-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_venue_fusion.py' -v
+      - run: python -m unittest discover -s tests -p 'test_venue_volume.py' -v
+  replay:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.venue_fusion_replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: venue-fusion-research
+          path: venue-fusion-output/summary.json
+          retention-days: 90
