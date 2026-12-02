@@ -202,5 +202,5 @@ def trade_flow(client, market, end, m15_bars, max_pages=8, now=None):
     sell_q = sum(sides['ASK'][1] for sides in groups.values())
     # Count in-window ticks only, independent of pagination boundary records.
     return dict(blank, status='verified', reason=None, trade_count=trade_count,
-                buy_value_share=buy_q / (buy_q + sell_q), buy_sell_value_ratio=buy_q / sell_q if sell_q else None,
+                buy_value_share=buy_q / (buy_q + sell_q) if buy_q + sell_q else None, buy_sell_value_ratio=buy_q / sell_q if sell_q else None,
                 cvd_base=buy_v - sell_v, cvd_krw=buy_q - sell_q)

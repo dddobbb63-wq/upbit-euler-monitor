@@ -1,0 +1,50 @@
+name: Quiet-base historical research review
+on:
+  pull_request:
+    paths:
+      - 'surge/quiet_base.py'
+      - 'tests/test_quiet_base.py'
+      - '.github/workflows/quiet-base-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_quiet_base.py' -v
+      - name: Compare fixed historical snapshots (not prospective evidence)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          from surge.quiet_base import diagnose,watch
+          refs=['ffa28711669d2d5c7d3750125e1d66ff4ed10b4e','45a30005b91df6780b65847876f2baf7fc7718f3','cf0b3c56e73dd786c51360fa80a1c9df6399430e','cc42d1b14ee00b773a4e4c74a605f6b9635bf147']
+          result=[]
+          for ref in refs:
+              raw=subprocess.check_output(['gh','api','-H','Accept: application/vnd.github.raw+json',f'repos/{os.environ["GITHUB_REPOSITORY"]}/contents/output/surge_all_scores.json?ref={ref}'])
+              rows=json.loads(raw)
+              assert len({r['market'] for r in rows})==len(rows)
+              assert len({(r['as_of_utc'],r['available_at_utc']) for r in rows})==1
+              pod=next(r for r in rows if r['market']=='KRW-POD')
+              w=watch(rows);d=diagnose(pod)
+              out={'ref':ref,'sha256':hashlib.sha256(raw).hexdigest(),'as_of':pod['as_of_utc'],'available':pod['available_at_utc'],'price':pod.get('price'),'pod':d,'universe_counts':w['counts'],'watch_markets':[r['market'] for r in w['rankings']],'timing_unconfirmed':[r['market'] for r in w['timing_unconfirmed']],'late_confirmations':[r['market'] for r in w['late_confirmations']]}
+              result.append(out);print('QUIET_BASE_REVIEW '+json.dumps(out,allow_nan=False))
+          Path('research').mkdir(exist_ok=True)
+          Path('research/quiet-base-review.json').write_text(json.dumps({'mode':'retrospective_case_review_only','results':result,'limitations':['Known event motivated hypothesis; not out-of-sample validation.','Other markets ranked without using future outcomes; no prospective receipt or trading signal.']},indent=2,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quiet-base-historical-review
+          path: research/quiet-base-review.json
+          retention-days: 30

@@ -1,0 +1,27 @@
+name: Sparse research live trial
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'surge/sparse_scan.py'
+      - '.github/workflows/sparse-trial.yml'
+permissions:
+  contents: read
+concurrency:
+  group: sparse-research-trial
+  cancel-in-progress: false
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_sparse_research.py' -v
+      - run: python -m surge.sparse_scan
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-research-report
+          path: sparse-output/report.json
