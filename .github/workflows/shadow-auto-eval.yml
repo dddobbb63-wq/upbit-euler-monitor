@@ -32,6 +32,24 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_shadow*.py' -v
+      - name: Replay frozen POD and FLUENT case snapshots (PR only)
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,subprocess,os
+          from surge.shadow_quality import dormant_watch
+          refs=['4bc1c6f577703c04295604e0927d10acd48fba43','ffa28711669d2d5c7d3750125e1d66ff4ed10b4e','45a30005b91df6780b65847876f2baf7fc7718f3','cf0b3c56e73dd786c51360fa80a1c9df6399430e','cc42d1b14ee00b773a4e4c74a605f6b9635bf147']
+          repo=os.environ['GITHUB_REPOSITORY']
+          for ref in refs:
+              rows=json.loads(subprocess.check_output(['gh','api','-H','Accept: application/vnd.github.raw+json',f'repos/{repo}/contents/output/surge_all_scores.json?ref={ref}'],timeout=40))
+              for row in rows:
+                  if row['market'] not in ('KRW-POD','KRW-FLUENT','KRW-FLU'):continue
+                  tf=row.get('timeframes') or {}
+                  features={n:{k:(tf.get(n) or {}).get(k) for k in ('rvol20','bb_prior_width_percentile','macd_hist','macd_hist_rising','obv_trend20','return_1')} for n in ('h4','day','h1')}
+                  print('CASE_REPLAY '+json.dumps({'ref':ref,'market':row['market'],'as_of':row['as_of_utc'],'available':row['available_at_utc'],'score':row['score'],'quality':{n:{k:row['data_quality'][n].get(k) for k in ('observed','contiguous','no_trade_intervals','unverified_intervals','api_error')} for n in ('h4','day','h1','m15')},'features':features,'pattern':dormant_watch(row)},allow_nan=False),flush=True)
+          PY
       - name: Authenticate production receipts and evaluate mature observations
         env:
           GH_TOKEN: ${{ github.token }}
