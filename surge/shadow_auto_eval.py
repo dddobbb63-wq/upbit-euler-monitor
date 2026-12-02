@@ -143,11 +143,20 @@ def main():
         with closing(read_only(dest)) as db:
             db.execute('BEGIN')
             results=[assess(Archive(db),v['report'],v['receipt'],cutoff) for v in eligible]
+            from surge.shadow_miss_audit import review
+            missed=[]
+            mature=[v for v in eligible if v['receipt']['published_at']+4*HOUR<=cutoff]
+            for v in mature[-24:]:
+                p=v['report'];raw=api(f"repos/{repo}/contents/output/surge_all_scores.json?ref={p['source_reference']}",raw=True)
+                if sha256(raw).hexdigest()!=p['source_sha256']:raise ValueError('Audit source checksum mismatch')
+                missed.append(review(Archive(db),p,v['receipt'],json.loads(raw),cutoff))
+            output['miss_audit']={'cohorts':missed,'mature_total':len(mature),'limit':24}
+            print('Miss audit: '+json.dumps([{'artifact_id':v['artifact_id'],'counts':v['counts'],'missed_by_all':v['missed_by_all']} for v in missed]))
         output.update(status='research_evaluation' if results else 'awaiting_mature_backup' if pairs else output['status'],
             backup_artifact_id=art['id'],backup_sha256=m['sha256'],backup_created_at=m['created_at_utc'],
             cutoff=cutoff,awaiting_backup=len(pairs)-len(eligible),results=results,summary=aggregate(results))
         break
     else:output['status']='no_verified_production_backup'
     write(a.output,output)
-    print(json.dumps({k:v for k,v in output.items() if k!='results'},allow_nan=False))
+    print(json.dumps({k:v for k,v in output.items() if k not in ('results','miss_audit')},allow_nan=False))
 if __name__=='__main__':main()

@@ -13,6 +13,7 @@ from surge.forecast import DAY_TARGETS, FORECAST_VERSION, reversal_watch, watch_
 from surge.ingest import BASE_FRAMES, check_subframes, collect_frames, trade_flow
 from surge.market import Blocked, FRAMES, Store, UTC, Upbit, iso, utc
 from surge.scoring import WEIGHTS, evaluate
+from surge.shadow_quality import trade_event_context
 
 
 def atomic_write(path, content):
@@ -107,6 +108,15 @@ def scan(client, store, out, as_of, trade_pages=8):
     mark('trade_collection')
     rows = [score(row['market'], flows[row['market']]) if row['market'] in flows else row for row in rows]
     rows.sort(key=lambda row: (-row['score'], row['market']))
+    # Research channel only; existing scores and eligibility are untouched.
+    for row in rows:
+        gap_context={}
+        for f in ('h1','m15'):
+            q=row['data_quality'][f]
+            if q.get('no_trade_intervals',0)>0 and q.get('unverified_intervals')==0 and not q.get('api_error') and not issues[row['market']]:
+                frame=FRAMES[f];end=frame.floor(as_of)
+                gap_context[f]=trade_event_context(store.bars(row['market'],f,frame.shift(end,-frame.count),end),q,frame,end)
+        if gap_context:row['trade_event_research']=gap_context
     fresh = sum(r['data_quality']['h1']['contiguous'] > 0 and not r['data_quality']['h1']['api_error']
                 for r in rows)
     failed = sum(bool(r.get('h1') or r.get('m15') or r.get('h4')) for r in errors.values())

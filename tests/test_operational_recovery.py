@@ -9,6 +9,10 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(decide(MAX_AGE+1,True,None),'collector_active')
         self.assertEqual(decide(MAX_AGE+1,False,COOLDOWN-1),'cooldown')
         self.assertEqual(decide(MAX_AGE+1,False,COOLDOWN),'dispatch_recovery')
+    def test_early_or_low_coverage_recovery(self):
+        self.assertEqual(decide(100,False,None,True),'dispatch_recovery')
+        self.assertEqual(decide(100,True,None,True),'collector_active')
+        self.assertEqual(decide(100,False,COOLDOWN-1,True),'cooldown')
     def test_guard_rejects_future_or_invalid_time(self):
         report={'as_of_utc':'2026-12-01T08:00:00Z','available_at_utc':'2026-12-01T08:30:00Z'}
         now=ts('2026-12-01T10:00:00Z')
