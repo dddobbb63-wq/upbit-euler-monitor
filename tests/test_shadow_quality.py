@@ -54,3 +54,18 @@ class QualityTests(unittest.TestCase):
         self.assertTrue(a['short_history_proxy'])
         self.assertFalse(a['coverage_checked'])
         self.assertEqual(a['status'],'unconfirmed')
+
+    def test_trade_event_context(self):
+        from surge.shadow_quality import trade_event_context
+        from surge.market import Frame
+        from types import SimpleNamespace
+        frame=Frame('test',60,900);end=60*900
+        bars=[SimpleNamespace(t=i*900,close=100+i/10,low=99+i/10,high=101+i/10,volume=10,value=1000+i) for i in range(60) if i not in (3,8,17,28,36,59)]
+        q={'no_trade_intervals':6,'unverified_intervals':0,'observed':54}
+        a=trade_event_context(bars,q,frame,end)
+        self.assertEqual(a['status'],'research_trade_event_context')
+        self.assertEqual(a['observed'],54)
+        self.assertGreater(a['last_trade_candle_age_seconds'],900)
+        self.assertIsNotNone(a['oscillators']['macd_hist'])
+        q['unverified_intervals']=1
+        self.assertEqual(trade_event_context(bars,q,frame,end)['status'],'not_verified_gap_context')
