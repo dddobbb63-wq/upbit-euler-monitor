@@ -27,8 +27,30 @@ class QualityTests(unittest.TestCase):
 
     def test_dormant_watch(self):
         from surge.shadow_quality import dormant_watch
-        r={'timeframes':{'h4':{'rvol20':.057,'bb_prior_width_percentile':.1},'day':{'rvol20':.29}},'data_quality':{'h4':{'contiguous':20},'day':{'contiguous':20}}}
+        r={'timeframes':{'h4':{'rvol20':.057,'bb_prior_width_percentile':.1},'day':{'rvol20':.29}},'data_quality':{'h4':{'contiguous':20,'unverified_intervals':0},'day':{'contiguous':20,'unverified_intervals':0}}}
         self.assertEqual(dormant_watch(r)['status'],'dormant_base_watch')
         r['data_quality']['h4']['api_error']='timeout'
         self.assertEqual(dormant_watch(r)['status'],'unconfirmed')
         self.assertEqual(dormant_watch({})['status'],'unconfirmed')
+
+    def test_fluent_family_and_late_move(self):
+        from surge.shadow_quality import dormant_watch
+        r={'timeframes':{'h4':{'obv_trend20':.4573,'wyckoff':{'spring_reclaim':True}},
+             'day':{'rvol20':2.72,'bb_prior_width_percentile':.075,'macd_hist':.1},
+             'h1':{'return_1':.01}},
+             'data_quality':{n:{'contiguous':20,'unverified_intervals':0,'no_trade_intervals':2} for n in ('h4','day','h1','m15')}}
+        a=dormant_watch(r)
+        self.assertIn('fluent_accumulation_recovery',a['families'])
+        self.assertNotIn('pod_drought_base',a['families'])
+        self.assertEqual(a['known_no_trade_frames'],['h1','m15'])
+        r['timeframes']['h1']['return_1']=.0907
+        self.assertEqual(dormant_watch(r)['status'],'already_moved')
+        r['data_quality']['day']['unverified_intervals']=1
+        self.assertEqual(dormant_watch(r)['families'],[])
+    def test_short_history_not_verified_listing(self):
+        from surge.shadow_quality import dormant_watch
+        r={'data_quality':{'day':{'observed':30,'contiguous':30,'unverified_intervals':170}}}
+        a=dormant_watch(r)
+        self.assertTrue(a['short_history_proxy'])
+        self.assertFalse(a['coverage_checked'])
+        self.assertEqual(a['status'],'unconfirmed')
