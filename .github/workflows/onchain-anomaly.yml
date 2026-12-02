@@ -1,0 +1,48 @@
+name: Finalized onchain activity anomaly research
+on:
+  pull_request:
+    paths:
+      - 'surge/onchain_anomaly.py'
+      - 'surge/onchain_erc20.py'
+      - 'tests/test_onchain_anomaly.py'
+      - '.github/workflows/onchain-anomaly.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: onchain-anomaly-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_onchain_erc20.py' -v
+      - run: python -m unittest discover -s tests -p 'test_wallet_boundary.py' -v
+      - run: python -m unittest discover -s tests -p 'test_onchain_anomaly.py' -v
+  probe:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.onchain_anomaly
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: onchain-anomaly-research
+          path: onchain-anomaly-output/
+          retention-days: 90
+          if-no-files-found: warn
