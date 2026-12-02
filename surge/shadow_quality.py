@@ -63,16 +63,46 @@ def price_check(rows,markets,tickers,observed_at):
         result[m]={'status':'price_moved' if abs(drift)>=PRICE_DRIFT else 'within_band','price':price,'reference_price':base,'drift':drift,'trade_timestamp_ms':stamp}
     return result
 
+def frame_verified(row,name):
+    q=(row.get('data_quality') or {}).get(name) or {}
+    return (type(q.get('contiguous')) is int and q['contiguous']>0
+            and q.get('unverified_intervals')==0 and not q.get('api_error'))
+
 def dormant_watch(row):
-    """Research-only liquidity drought/base pattern; never waive data integrity."""
-    tf=row.get('timeframes') or {}; h=tf.get('h4') or {}; d=tf.get('day') or {}
-    flags=[]
-    for name,frame in [('h4',h),('day',d)]:
-        rv=frame.get('rvol20'); bb=frame.get('bb_prior_width_percentile')
+    """Research-only two pattern families. Missing candles never become signals."""
+    tf=row.get('timeframes') or {}; q=row.get('data_quality') or {}
+    flags=[]; ignored=[]
+    for name in ('h4','day'):
+        f=tf.get(name) or {}
+        if not frame_verified(row,name):
+            ignored.append(name);continue
+        rv=f.get('rvol20'); bb=f.get('bb_prior_width_percentile')
         if number(rv) and 0<=rv<=.3:flags.append(name+'_volume_drought')
         if number(bb) and 0<=bb<=.25:flags.append(name+'_compression')
-    drought=any(x.endswith('_volume_drought') for x in flags)
-    compression=any(x.endswith('_compression') for x in flags)
-    q=row.get('data_quality') or {}
-    verified=all((q.get(k) or {}).get('contiguous',0)>0 and not (q.get(k) or {}).get('api_error') for k in ('h4','day'))
-    return {'flags':flags,'status':'dormant_base_watch' if drought and compression and verified else 'unconfirmed','coverage_checked':verified,'research_only':True}
+        if number(f.get('macd_hist')) and f['macd_hist']>0:flags.append(name+'_macd_positive')
+        if f.get('macd_hist_rising') is True:flags.append(name+'_macd_rising')
+        if number(f.get('obv_trend20')) and f['obv_trend20']>=.2:flags.append(name+'_obv_growth')
+        w=f.get('wyckoff') or {}
+        if w.get('spring_reclaim') is True:flags.append(name+'_spring')
+        if w.get('range_base') is True:flags.append(name+'_range_base')
+    def has(suffix):return any(x.endswith(suffix) for x in flags)
+    compressed=has('_compression')
+    drought=has('_volume_drought')
+    macd=has('_macd_positive') or has('_macd_rising')
+    obv=has('_obv_growth')
+    spring=has('_spring')
+    h1=(tf.get('h1') or {}).get('return_1')
+    already_moved=frame_verified(row,'h1') and number(h1) and h1>=.05
+    family=[]
+    if compressed and drought:family.append('pod_drought_base')
+    if compressed and obv and (macd or spring):family.append('fluent_accumulation_recovery')
+    if already_moved:status='already_moved'
+    elif family:status='dormant_base_watch'
+    else:status='unconfirmed'
+    gap_frames=[n for n in ('h1','m15') if frame_verified(row,n) and (q.get(n) or {}).get('no_trade_intervals',0)>0]
+    day=q.get('day') or {}
+    short_history=(type(day.get('observed')) is int and day['observed']<60)
+    return {'flags':flags,'families':family,'status':status,'coverage_checked':not ignored,
+        'unverified_frames':ignored,'known_no_trade_frames':gap_frames,
+        'short_history_proxy':short_history,'research_only':True,
+        'live_eligible':row.get('signal_eligible') is True}
