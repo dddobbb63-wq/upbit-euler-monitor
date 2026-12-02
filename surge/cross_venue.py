@@ -1,7 +1,7 @@
 """Bounded read-only public spot feeds. Quote currencies are never conflated."""
 from dataclasses import dataclass,asdict
 from pathlib import Path
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
 from math import isfinite
 from urllib.request import Request,urlopen
 from urllib.parse import urlencode
@@ -38,7 +38,10 @@ class Bar:
     q:float|None
 
 def normalize(venue,rows,start,end,market):
-    if not isinstance(rows,list):raise ValueError('Expected array')
+    if not isinstance(rows,list):
+        error=rows.get('error',{}) if isinstance(rows,dict) else {}
+        code=error.get('name','unknown') if isinstance(error,dict) else 'unknown'
+        raise ValueError('Expected array; error code='+str(code)[:80])
     out={}
     for x in rows:
         if venue in ('upbit','bithumb'):
@@ -66,7 +69,9 @@ def fetch(venue,asset,start,end):
     if asset not in ASSETS:raise ValueError('Unmapped asset')
     market='KRW-'+asset if venue in ('upbit','bithumb') else asset+'USDT' if venue=='binance' else asset+'-USD'
     if venue in ('upbit','bithumb'):
-        rows=get(venue,'/candles/minutes/5',market=market,count=200,to=iso(end))
+        cutoff=(datetime.fromtimestamp(end,timezone(timedelta(hours=9))).strftime('%Y-%m-%dT%H:%M:%S')
+                if venue=='bithumb' else iso(end))
+        rows=get(venue,'/candles/minutes/5',market=market,count=200,to=cutoff)
     elif venue=='binance':
         rows=get(venue,'/klines',symbol=market,interval='5m',startTime=start*1000,endTime=end*1000-1,limit=200)
     else:
