@@ -1,6 +1,8 @@
 """Replay pre-breakout hypotheses against continuation on frozen expanded data."""
 from collections import Counter,defaultdict
 from contextlib import closing
+from io import BytesIO
+from zipfile import ZipFile
 from hashlib import sha256
 import json
 import os
@@ -8,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from surge.archive import read_only
 from surge.event_dataset import Archive
-from surge.shadow_auto_eval import api,download,members
+from surge.shadow_auto_eval import api,download
 from surge.dynamic_replay import START,END,suffix
 from surge.dynamic_continuation import dynamic_pattern
 from surge.second_leg_replay import verified,label,stats,STEP,HOUR,HORIZON,DELAY
@@ -23,6 +25,23 @@ HEAD='40c607c1d6d1adba0914c44973c684131bb251dd'
 DIGEST='d25f514c1b9fd95026c2ff63fad53c94a1a3f2be0b83effe528438aa85ad8a60'
 STRATEGIES=('continuation',)+MODELS
 
+def read_frozen_members(z):
+    # The source artifact uploaded six files after opening the checkpointed
+    # database read-only. Permit only the two specific SQLite sidecars.
+    required={'manifest.json':65536,'collection.json':1024*1024,
+              'summary.json':2*1024*1024,'research.sqlite3':256*1024*1024}
+    optional={'research.sqlite3-wal':0,'research.sqlite3-shm':128*1024}
+    with ZipFile(BytesIO(z)) as archive:
+        names=archive.namelist()
+        if len(names)!=len(set(names)) or not set(required)<=set(names) or set(names)-set(required)-set(optional):
+            raise ValueError('Unexpected artifact members: '+repr(names))
+        for name in names:
+            if archive.getinfo(name).file_size>(required|optional)[name]:
+                raise ValueError('Oversized or uncheckpointed artifact member: '+name)
+        # A nonempty WAL is rejected; SHM is ephemeral and reconstructed by
+        # SQLite. Never extract arbitrary paths or trust sidecars.
+        return {name:archive.read(name) for name in required}
+
 def restore_input(repo,destination):
     rid=api(f'repos/{repo}')['id']
     run=api(f'repos/{repo}/actions/runs/{RUN_ID}')
@@ -33,8 +52,7 @@ def restore_input(repo,destination):
         raise ValueError('Unexpected expanded replay run')
     _,z=download(repo,{'id':ARTIFACT_ID,'name':'expanded-32-market-research'},run,rid,64*1024*1024)
     if sha256(z).hexdigest()!=DIGEST:raise ValueError('Frozen digest mismatch')
-    raw=members(z,{'manifest.json':65536,'collection.json':1024*1024,
-                   'summary.json':2*1024*1024,'research.sqlite3':256*1024*1024})
+    raw=read_frozen_members(z)
     m=json.loads(raw['manifest.json'])
     pool,selected=select(m['eligible_pool'])
     if (len(selected)!=COUNT or m['markets']!=selected or m['pool_sha256']!=digest(pool)
