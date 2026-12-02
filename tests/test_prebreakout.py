@@ -1,4 +1,7 @@
 import unittest
+from io import BytesIO
+from zipfile import ZipFile
+from surge.prebreakout_replay import read_frozen_members
 from surge.market import Candle
 from surge.prebreakout import features,flags,STEP
 
@@ -27,4 +30,20 @@ class PrebreakoutTests(unittest.TestCase):
     def test_no_tiny_turnover(self):
         seq=[Candle(b.t,b.open,b.high,b.low,b.close,b.volume,b.value/100) for b in make()]
         self.assertFalse(any(flags(features(seq,24*STEP)).values()))
+class ArtifactTests(unittest.TestCase):
+    def archive(self,extra):
+        buf=BytesIO()
+        with ZipFile(buf,'w') as z:
+            for n in ('manifest.json','collection.json','summary.json','research.sqlite3'):
+                z.writestr(n,b'data')
+            for n,value in extra:z.writestr(n,value)
+        return buf.getvalue()
+    def test_checkpointed_sidecars(self):
+        r=read_frozen_members(self.archive([('research.sqlite3-wal',b''),('research.sqlite3-shm',b'x'*32768)]))
+        self.assertEqual(len(r),4)
+        self.assertEqual(r['research.sqlite3'],b'data')
+    def test_uncheckpointed_or_unknown_rejected(self):
+        for extra in [[('research.sqlite3-wal',b'pending')],[('../other',b'x')]]:
+            with self.assertRaises(ValueError):read_frozen_members(self.archive(extra))
+
 if __name__=='__main__':unittest.main()
