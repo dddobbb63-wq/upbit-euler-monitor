@@ -67,7 +67,7 @@ def assess(pred,pub,now,fetch=fetch_pair):
             outcomes[a]={'status':'unknown','reason':'venue_halted'};continue
         try:
             bars=domestic_bars(fetch('upbit',pair(a,'upbit'),entry,stop))
-            o=evaluate_path(bars,pub,entry,end,STEP,TARGET,missing_policy='full_horizon')
+            o=evaluate_path(bars,pub,entry,stop,STEP,TARGET,missing_policy='full_horizon')
             outcomes[a]={'status':'unknown','reason':'incomplete_path'} if o is None else {
                 'status':'positive' if o.hit else 'negative','entry':o.entry,'exit':o.exit,
                 'net_return':o.net_return}
