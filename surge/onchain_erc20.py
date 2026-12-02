@@ -3,6 +3,7 @@ import json
 import re
 import time
 from urllib.request import Request,urlopen
+from urllib.error import HTTPError
 from pathlib import Path
 from datetime import datetime,timezone
 
@@ -41,7 +42,10 @@ class Client:
             raise ValueError('Invalid RPC budget')
         self.calls=0
         self.max_calls=max_calls
+        self.halted_status=None
     def call(self,method,params):
+        if self.halted_status is not None:
+            raise RuntimeError('RPC halted after HTTP '+str(self.halted_status))
         if self.calls>=self.max_calls:raise RuntimeError('RPC budget exhausted')
         self.calls+=1
         req=Request(RPC,data=json.dumps({'jsonrpc':'2.0','id':self.calls,'method':method,'params':params}).encode(),
@@ -54,6 +58,9 @@ class Client:
             if v.get('jsonrpc')!='2.0' or v.get('id')!=self.calls or 'error' in v or 'result' not in v:
                 raise ValueError('RPC error or mismatched response')
             return v['result']
+        except HTTPError as e:
+            if e.code in (403,418,429,451):self.halted_status=e.code
+            raise
         finally:time.sleep(.25)
 
 def header(raw):
@@ -84,6 +91,12 @@ def collect(client,block_count=BLOCKS):
     anchor=header(client.call('eth_getBlockByNumber',['finalized',False]))
     end=anchor['number'];start=end-block_count+1
     if start<0:raise ValueError('Invalid finalized range')
+    decimals={}
+    for symbol,contract in TOKENS.items():
+        raw=client.call('eth_call',[{'to':contract,'data':'0x313ce567'},hex(end)])
+        d=int(fixed_hex(raw,64),16)
+        if d!=18:raise ValueError('Unexpected token decimals')
+        decimals[symbol]=d
     headers={}
     for n in range(start,end+1):
         b=header(client.call('eth_getBlockByNumber',[hex(n),False]))
@@ -91,12 +104,6 @@ def collect(client,block_count=BLOCKS):
             raise ValueError('Discontinuous header chain')
         headers[n]=b
     if headers[end]!=anchor:raise ValueError('Finalized anchor changed')
-    decimals={}
-    for symbol,contract in TOKENS.items():
-        raw=client.call('eth_call',[{'to':contract,'data':'0x313ce567'},hex(end)])
-        d=int(fixed_hex(raw,64),16)
-        if d!=18:raise ValueError('Unexpected token decimals')
-        decimals[symbol]=d
     events=[];seen=set()
     for lo in range(start,end+1,CHUNK):
         hi=min(end,lo+CHUNK-1)
