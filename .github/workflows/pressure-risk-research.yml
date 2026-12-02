@@ -1,0 +1,25 @@
+name: Pressure risk research
+on:
+  pull_request:
+    paths:
+      - 'surge/pressure_risk.py'
+      - 'surge/orderbook_research.py'
+      - 'tests/test_pressure_risk.py'
+      - '.github/workflows/pressure-risk-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_pressure_risk.py' -v
+      - run: python -m unittest discover -s tests -p 'test_continuation_research.py' -v
+      - run: python -m unittest discover -s tests -p 'test_orderbook_research.py' -v
