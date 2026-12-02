@@ -54,3 +54,21 @@ class SparseTests(unittest.TestCase):
         w = sparse_window(self.frame,3600,self.bars,[(0,900),(2700,3600)])
         result = research_trade_flow(None,'KRW-X',3600,w)
         self.assertEqual(result['reason'],'closed_m15_candles_missing')
+
+    def test_alert_queue_is_bounded_and_not_a_signal(self):
+        from surge.sparse_research import select_research_watch
+        rows = [{'market':'KRW-A','market_alerts':['TRADING_VOLUME_SOARING'],
+                 'trade_warning':True,'score':0},
+                {'market':'KRW-B','sparse_reversal':{'score':90}}]
+        result = select_research_watch(rows,100,100,1)
+        self.assertEqual(result[0]['market'],'KRW-A')
+        self.assertTrue(result[0]['trade_warning'])
+        self.assertEqual(result[0]['status'],'attention_only')
+        with self.assertRaises(ValueError):
+            select_research_watch(rows,101,100)
+
+    def test_independent_refresh(self):
+        from surge.sparse_research import due_intraday_tasks
+        self.assertEqual(due_intraday_tasks(['KRW-A'], 1250,
+                         {('KRW-A','m15'):900,('KRW-A','m5'):900}),
+                         [('KRW-A','m5',1200)])

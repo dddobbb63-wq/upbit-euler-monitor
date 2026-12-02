@@ -68,3 +68,33 @@ def reversal_priority(features, quality):
     return {'score': round(points,2), 'status':'research_only',
             'requires_trade_confirmation':True,
             'no_trade_ratio':(quality.get('m15') or {}).get('no_trade_ratio')}
+
+
+def select_research_watch(rows, observed_at, decision_at, limit=12):
+    """Bounded attention queue; alerts never override trading risk gates."""
+    if observed_at > decision_at:
+        raise ValueError('market alerts not yet observable')
+    ranked = []
+    for row in rows:
+        alerts = set(row.get('market_alerts') or ())
+        setup = row.get('sparse_reversal') or {}
+        volume_alert = 'TRADING_VOLUME_SOARING' in alerts
+        if not volume_alert and not setup:
+            continue
+        ranked.append({'market':row['market'], 'volume_alert':volume_alert,
+                       'alerts':sorted(alerts), 'setup_score':setup.get('score'),
+                       'trade_warning':bool(row.get('trade_warning')),
+                       'status':'attention_only'})
+    return sorted(ranked,key=lambda r:(not r['volume_alert'], -(r['setup_score'] or 0),r['market']))[:max(0,min(24,limit))]
+
+
+def due_intraday_tasks(markets, as_of, last_completed):
+    """Independent closed-slot refresh plan; caller must persist successful coverage."""
+    from surge.market import FRAMES
+    tasks = []
+    for market in sorted(set(markets)):
+        for name in ('m5','m15'):
+            end = FRAMES[name].floor(as_of)
+            if last_completed.get((market,name),-1) < end:
+                tasks.append((market,name,end))
+    return tasks
