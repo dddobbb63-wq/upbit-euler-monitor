@@ -24,3 +24,11 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(price_check([r],['KRW-A'],[t],101)['KRW-A']['status'],'price_moved')
         self.assertEqual(price_check([r],['KRW-A'],[t],221)['KRW-A']['status'],'unverified_or_old_trade')
         self.assertEqual(price_check([r],['KRW-A'],[],101)['KRW-A']['status'],'unverified_or_old_trade')
+
+    def test_dormant_watch(self):
+        from surge.shadow_quality import dormant_watch
+        r={'timeframes':{'h4':{'rvol20':.057,'bb_prior_width_percentile':.1},'day':{'rvol20':.29}},'data_quality':{'h4':{'contiguous':20},'day':{'contiguous':20}}}
+        self.assertEqual(dormant_watch(r)['status'],'dormant_base_watch')
+        r['data_quality']['h4']['api_error']='timeout'
+        self.assertEqual(dormant_watch(r)['status'],'unconfirmed')
+        self.assertEqual(dormant_watch({})['status'],'unconfirmed')
