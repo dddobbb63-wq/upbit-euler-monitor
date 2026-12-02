@@ -151,6 +151,9 @@ def main():
                 if sha256(raw).hexdigest()!=p['source_sha256']:raise ValueError('Audit source checksum mismatch')
                 missed.append(review(Archive(db),p,v['receipt'],json.loads(raw),cutoff))
             output['miss_audit']={'cohorts':missed,'mature_total':len(mature),'limit':24}
+            from surge.filter_outcomes import aggregate as filter_outcomes
+            output['filter_outcomes']=filter_outcomes(missed)
+            print('FILTER_OUTCOME_AUDIT '+json.dumps(output['filter_outcomes'],allow_nan=False),flush=True)
             print('Miss audit: '+json.dumps([{'artifact_id':v['artifact_id'],'counts':v['counts'],'missed_by_all':v['missed_by_all']} for v in missed]))
             for v in missed:
                 print('MISS_STAGE_AUDIT '+json.dumps({k:v[k] for k in ('artifact_id','as_of','published_at','failure_stages','exclusion_outcomes','filter_outcomes','candidate_expansion')}),flush=True)
