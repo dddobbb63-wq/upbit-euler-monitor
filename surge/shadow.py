@@ -10,7 +10,7 @@ from pathlib import Path
 from surge.archive import read_only
 from surge.backtest import DAY,HOUR,K,first_open_after
 from surge.market import utc
-from surge.shadow_quality import quality,phase,price_check
+from surge.shadow_quality import quality,phase,price_check,dormant_watch
 from surge.ml_logistic import fingerprint,write,predict
 from surge.replay_dataset import MODE,FEATURES,REQUIRED,feature_row
 from surge.replay_ml import load,support,ready,fit_spec,model_scores,vector,TARGET
@@ -110,6 +110,7 @@ def infer(candidate,rows,candidate_hash,source_hash,source_ref):
             'as_of':t,'available_at':a,'inference_completed_at':finished,
             'candle_age_seconds':finished-t,'candidate_count':len(eligible),
             'exclusions':excluded,'rankings':rankings,'predictions':predictions,'quality':q,
+            'dormant_diagnostics':{r['market']:dormant_watch(r) for r in rows if dormant_watch(r)['status']=='dormant_base_watch'},
             'phase_diagnostics':{r['market']:phase(r) for r in rows if r['market'] in {m for picks in rankings.values() for m in picks}},
             'limitations':['Dry run only: no prospective publication receipt or outcomes.',
                            'Scores are research rankings, not calibrated probabilities.',
