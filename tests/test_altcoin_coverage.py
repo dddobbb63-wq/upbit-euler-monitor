@@ -1,13 +1,15 @@
 import unittest
+from io import BytesIO
+from urllib.error import HTTPError
 from unittest.mock import patch
-from surge.altcoin_coverage import listing,mapped,pair,PROJECTS,MAX_CALLS
+from surge.altcoin_coverage import listing,mapped,pair,PROJECTS,MAX_CALLS,discover_binance
 from surge.cross_venue import fetch_pair,ASSETS
 
 class CoverageTests(unittest.TestCase):
     def test_frozen_cohort_preserved(self):
         self.assertEqual(len(ASSETS),8)
         self.assertEqual(len(PROJECTS),17)
-        self.assertEqual(MAX_CALLS,72)
+        self.assertEqual(MAX_CALLS,88)
         self.assertEqual(pair('UNI','coinbase'),'UNI-USD')
         self.assertEqual(pair('AAVE','upbit'),'KRW-AAVE')
         with self.assertRaises(ValueError):pair('FAKE','upbit')
@@ -26,6 +28,14 @@ class CoverageTests(unittest.TestCase):
         coin={'id':'UNI-USD','status':'online','trading_disabled':False,'base_currency':'UNI','quote_currency':'USD'}
         self.assertEqual(mapped('UNI','coinbase',listing('coinbase',[coin])),'provisional_mapping')
         self.assertEqual(mapped('UNI','coinbase',listing('coinbase',[dict(coin,cancel_only=True)])),'pair_not_trading')
+    def test_binance_individual_lookup(self):
+        err=HTTPError('https://example.com',400,'bad',{},BytesIO(b'{"code":-1121}'))
+        with patch('surge.altcoin_coverage.get',side_effect=err) as g:
+            self.assertEqual(discover_binance('UNI'),{})
+            self.assertEqual(g.call_args.kwargs['symbol'],'UNIUSDT')
+        err=HTTPError('https://example.com',400,'bad',{},BytesIO(b'{"code":-1000}'))
+        with patch('surge.altcoin_coverage.get',side_effect=err):
+            with self.assertRaises(HTTPError):discover_binance('UNI')
     def test_duplicate_and_request_bounds(self):
         r={'market':'KRW-UNI','english_name':'Uniswap'}
         with self.assertRaises(ValueError):listing('upbit',[r,r])
