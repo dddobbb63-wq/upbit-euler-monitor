@@ -1,0 +1,47 @@
+name: Frozen pre-breakout hypothesis replay
+on:
+  pull_request:
+    paths:
+      - 'surge/prebreakout.py'
+      - 'surge/prebreakout_replay.py'
+      - 'tests/test_prebreakout.py'
+      - '.github/workflows/prebreakout-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: prebreakout-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_prebreakout.py' -v
+  replay:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.prebreakout_replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prebreakout-research
+          path: prebreakout-output/summary.json
+          retention-days: 90
