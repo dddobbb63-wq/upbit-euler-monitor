@@ -41,9 +41,10 @@ class BudgetClient(Upbit):
 
 
 def cohort(markets):
-    pool=set(markets)-STABLE-CASES-{'KRW-BTC','KRW-EUL'}
+    markets=set(markets)
+    pool=markets-STABLE-CASES-{'KRW-BTC','KRW-EUL'}
     random_order=sorted(pool,key=lambda m:(sha256((SEED+':'+m).encode()).hexdigest(),m))
-    return {'hash_sample':sorted(random_order[:SAMPLE]),'known_cases':sorted(set(markets)&CASES)}
+    return {'hash_sample':sorted(random_order[:SAMPLE]),'known_cases':sorted(markets&CASES)}
 
 
 def fetch(client,store,markets,start,end):
