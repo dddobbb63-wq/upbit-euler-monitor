@@ -80,7 +80,16 @@ def collect(repo,now):
         r['jobs']=[{'name':j['name'],'status':j['status'],'conclusion':j['conclusion'],
             'steps':[{k:s.get(k) for k in ('name','status','conclusion','started_at','completed_at')} for s in j.get('steps',[])]}
             for j in js['jobs'] if j['name']=='scan']
-    result=diagnose(json.loads(raw),runs,now)
+    from surge.operational_integrity import publication_integrity
+    scores=api(f'repos/{repo}/contents/output/surge_all_scores.json?ref={ref}',raw=True)
+    report=json.loads(raw)
+    result=diagnose(report,runs,now)
+    integrity=publication_integrity(report,json.loads(scores),now)
+    result['publication_integrity']=integrity
+    result['scores_sha256']=sha256(scores).hexdigest()
+    if integrity['status']!='consistent':
+        result['status']='degraded'
+        result['findings'].extend(integrity['findings'])
     result.update(source_ref=ref,source_sha256=sha256(raw).hexdigest(),
                   checked_at_utc=datetime.fromtimestamp(now,timezone.utc).isoformat())
     return result

@@ -1,0 +1,48 @@
+name: V10 integrated shadow research
+on:
+  pull_request:
+    paths:
+      - 'surge/integrated_shadow.py'
+      - 'surge/integrated_shadow_probe.py'
+      - 'tests/test_integrated_shadow.py'
+      - '.github/workflows/integrated-shadow.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: integrated-shadow-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_integrated_shadow.py' -v
+      - run: python -m unittest discover -s tests -p 'test_venue_fusion.py' -v
+      - run: python -m unittest discover -s tests -p 'test_onchain_anomaly.py' -v
+  probe:
+    if: github.event_name == 'workflow_dispatch'
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.integrated_shadow_probe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrated-shadow-research
+          path: integrated-shadow-output/
+          retention-days: 90
+          if-no-files-found: warn
