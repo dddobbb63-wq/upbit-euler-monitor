@@ -12,7 +12,7 @@ from statistics import mean
 import time
 
 from surge.market import Upbit,Store,FRAMES,fetch_frame,Blocked,iso
-from surge.ingest import subframe_mismatches
+from surge.label_quality import reconcile
 from surge.continuation_research import candle_pattern
 from surge.evaluation_core import evaluate_path, next_open
 from surge.readable_snapshot import STABLE
@@ -62,13 +62,8 @@ def fetch(client,store,markets,start,end):
 
 
 def verified(store,m,start,end):
-    parents=store.bars(m,'h1',start,end)
-    children=store.bars(m,'m5',start,end)
-    pr=store.ranges(m,'h1');cr=store.ranges(m,'m5')
-    bad={t for t,_ in subframe_mismatches('h1','m5',parents,children,pr,cr,start,end)}
-    good={b.t for b in parents if b.t not in bad
-          and all(any(a<=b.t and b.t+HOUR<=z for a,z in rr) for rr in (pr,cr))}
-    return {b.t:b for b in children if b.t//HOUR*HOUR in good},len(good),len(bad)
+    bars,good,bad=reconcile(store,m,'h1','m5',start,end)
+    return bars,len(good),len(bad)
 
 
 def label(bars,decision,*,missing_policy='full_horizon'):
