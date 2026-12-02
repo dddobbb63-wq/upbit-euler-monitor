@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'surge/venue_lead.py'
+      - 'surge/venue_volume.py'
+      - 'tests/test_venue_volume.py'
       - 'surge/cross_venue.py'
       - 'tests/test_venue_lead.py'
       - '.github/workflows/venue-lead.yml'
@@ -25,6 +27,7 @@ jobs:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_cross_venue.py' -v
       - run: python -m unittest discover -s tests -p 'test_venue_lead.py' -v
+      - run: python -m unittest discover -s tests -p 'test_venue_volume.py' -v
   history:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     needs: regression
