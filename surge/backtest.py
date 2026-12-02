@@ -9,6 +9,7 @@ import math
 from random import Random
 from statistics import mean
 
+from surge.evaluation_core import FEE, SLIPPAGE, net_return, next_open, evaluate_path
 from surge.forecast import DAY_TARGETS, FORECAST_TARGETS, FORECAST_VERSION, REBOUND_HORIZONS
 from surge.ingest import BASE_FRAMES, RESOLUTION_PAIRS, collect_frames, subframe_mismatches
 from surge.market import FRAMES, UTC, iso, utc, window
@@ -18,8 +19,6 @@ TARGETS = {'1h_3pct': (1, .03), '4h_5pct': (4, .05), '12h_10pct': (12, .10),
            **{key: (24, value) for key, value in DAY_TARGETS.items()}, '4h_net_up': (4, None)}
 REPORT_VERSION = '2.2'
 RANDOM_SEED = 42027
-FEE = .0005
-SLIPPAGE = .001
 K = 3
 REPLAY_DELAY = 1800
 HOUR = 3600
@@ -56,7 +55,7 @@ class Signal:
 
 
 def first_open_after(publication_time):
-    return (math.floor(publication_time / STEP) + 1) * STEP
+    return next_open(publication_time, STEP)
 
 
 @dataclass(slots=True)
@@ -117,27 +116,14 @@ def archived_label_bars(store, market, start, end):
     return verified_label_bars(candles, mismatches)
 
 
-def net_return(entry, exit):
-    return exit * (1 - SLIPPAGE) * (1 - FEE) / (entry * (1 + SLIPPAGE) * (1 + FEE)) - 1
-
-
 def outcome(bars, signal, hours, target):
-    end = signal.end_of_horizon(hours)
-    if signal.entry < first_open_after(signal.publication_time) or signal.entry >= end:
+    result = evaluate_path(bars, signal.publication_time, signal.entry,
+                           signal.end_of_horizon(hours), STEP, target,
+                           missing_policy='until_exit')
+    if result is None:
         return None
-    row = bars.get(signal.entry)
-    if row is None:
-        return None
-    entry = row.open
-    # The event threshold is the stated raw price move. Net returns include round-trip costs.
-    for t in range(signal.entry, end, STEP):
-        bar = bars.get(t)
-        if bar is None:
-            return None
-        if target is not None and bar.high >= entry * (1 + target):
-            return Outcome(signal.entry, t + STEP, entry, net_return(entry, entry * (1 + target)), True)
-    result = net_return(entry, bar.close)
-    return Outcome(signal.entry, end, entry, result, target is None and result > 0)
+    return Outcome(result.entry, result.exit, result.entry_price,
+                   result.net_return, result.hit)
 
 
 def max_drawdown(picks, labels, hours):
