@@ -14,7 +14,7 @@ import time
 from surge.market import Upbit,Store,FRAMES,fetch_frame,Blocked,iso
 from surge.ingest import subframe_mismatches
 from surge.continuation_research import candle_pattern
-from surge.backtest import net_return
+from surge.evaluation_core import evaluate_path, next_open
 from surge.readable_snapshot import STABLE
 
 DAY=86400
@@ -71,17 +71,12 @@ def verified(store,m,start,end):
     return {b.t:b for b in children if b.t//HOUR*HOUR in good},len(good),len(bad)
 
 
-def label(bars,decision):
-    entry=(decision//STEP+1)*STEP
-    end=decision+HORIZON
-    path=[bars.get(t) for t in range(entry,end,STEP)]
-    if not path or any(b is None for b in path):return None
-    price=path[0].open
-    hit=next((i for i,b in enumerate(path) if b.high>=price*(1+TARGET)),None)
-    active=path if hit is None else path[:hit+1]
-    exit_price=path[-1].close if hit is None else price*(1+TARGET)
-    return {'positive':hit is not None,'net_return':net_return(price,exit_price),
-            'adverse_excursion':min(b.low/price-1 for b in active)}
+def label(bars,decision,*,missing_policy='full_horizon'):
+    result=evaluate_path(bars,decision,next_open(decision,STEP),
+                         decision+HORIZON,STEP,TARGET,missing_policy=missing_policy)
+    if result is None:return None
+    return {'positive':result.hit,'net_return':result.net_return,
+            'adverse_excursion':result.mae,'favorable_excursion':result.mfe}
 
 
 def stats(items):
