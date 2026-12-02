@@ -17,6 +17,9 @@ class MissAuditTests(unittest.TestCase):
         with patch('surge.shadow_miss_audit.archived_label_bars',side_effect=labels):
             out=review(Archive(),report,{'published_at':pub,'artifact_id':1},rows,21600)
         self.assertEqual(out['missed_by_all'],1)
+        self.assertEqual(out['failure_stages']['excluded_before_ranking'],{'positive':1,'unknown':1})
+        self.assertEqual(out['failure_stages']['selected_by_any'],{'negative':1})
+        self.assertEqual(out['exclusion_outcomes']['not_live_eligible'],{'positive':1})
         self.assertEqual(out['counts']['unknown'],1)
         self.assertEqual(out['actual_hits'][0]['exclusion'],'not_live_eligible')
         self.assertIsNone(review(Archive(),report,{'published_at':pub,'artifact_id':1},rows,7200))
