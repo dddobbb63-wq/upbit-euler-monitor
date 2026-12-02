@@ -8,6 +8,8 @@ on:
     paths:
       - 'surge/shadow_auto_eval.py'
       - 'surge/shadow_miss_audit.py'
+      - 'surge/candidate_expansion.py'
+      - 'tests/test_candidate_expansion.py'
       - 'tests/test_shadow_miss_audit.py'
       - 'surge/shadow_ledger_eval.py'
       - 'tests/test_shadow_ledger_eval.py'
@@ -32,6 +34,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_shadow*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_candidate_expansion.py' -v
       - name: Replay frozen POD and FLUENT case snapshots (PR only)
         if: github.event_name == 'pull_request'
         env:
