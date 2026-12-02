@@ -106,3 +106,23 @@ def dormant_watch(row):
         'unverified_frames':ignored,'known_no_trade_frames':gap_frames,
         'short_history_proxy':short_history,'research_only':True,
         'live_eligible':row.get('signal_eligible') is True}
+
+def trade_event_context(bars,q,frame,end):
+    """Indicators on actual observed trades, not synthetic fixed-time candles."""
+    from surge.indicators import oscillators,participation,bands
+    if (q.get('api_error') or q.get('unverified_intervals')!=0 or
+        type(q.get('no_trade_intervals')) is not int or q['no_trade_intervals']<=0):
+        return {'status':'not_verified_gap_context'}
+    start=frame.shift(end,-frame.count)
+    ordered=sorted(bars,key=lambda b:b.t)
+    if (len(ordered)!=q.get('observed') or len({b.t for b in ordered})!=len(ordered)
+        or any(not start<=b.t<end or b.t!=frame.floor(b.t) for b in ordered)
+        or len(ordered)+q['no_trade_intervals']!=frame.count):
+        return {'status':'inconsistent_gap_context'}
+    if len(ordered)<45:return {'status':'insufficient_trade_events','observed':len(ordered)}
+    close=[b.close for b in ordered]
+    return {'status':'research_trade_event_context','observed':len(ordered),
+        'no_trade_intervals':q['no_trade_intervals'],'last_trade_candle_age_seconds':end-ordered[-1].t,
+        'actual_event_span_seconds':ordered[-1].t-ordered[-45].t,
+        'oscillators':oscillators(ordered,close),'participation':participation(ordered),
+        'bands':bands(close),'limitations':'Event-indexed indicators, not regular time intervals; never substitute into live model.'}
