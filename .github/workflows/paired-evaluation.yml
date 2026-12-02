@@ -1,0 +1,35 @@
+name: Paired shadow model comparison
+on:
+  pull_request:
+    paths:
+      - 'surge/paired_evaluation.py'
+      - 'tests/test_paired_evaluation.py'
+      - '.github/workflows/paired-evaluation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  comparison:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_paired_evaluation.py' -v
+      - run: python -m surge.shadow_auto_eval --output research/shadow_evaluation.json --workdir research/archive --ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python -m surge.paired_evaluation --input research/shadow_evaluation.json --output research/paired_comparison.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-shadow-comparison
+          path: |
+            research/shadow_evaluation.json
+            research/paired_comparison.json
+          retention-days: 90
