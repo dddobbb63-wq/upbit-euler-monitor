@@ -72,6 +72,14 @@ def diagnose(row,bars,end,decision):
         return done('blocked','candle_quality')
     if (row.get('filters') or {}).get('liquidity')!='pass':
         return done('risk_blocked','liquidity_not_passed')
+    return candle_pattern(bars,end,result)
+
+
+def candle_pattern(bars,end,result=None):
+    """Pure candle-only pattern; caller must establish coverage and risk context."""
+    result=dict(result or {})
+    def done(status,*reasons):
+        return dict(result,status=status,reasons=list(reasons))
     if bars is None or [b.t for b in bars]!=list(range(end-COUNT*STEP,end,STEP)):
         return done('insufficient','missing_or_unverified_m5_bars')
     for b in bars:
