@@ -2,6 +2,7 @@
 from collections import Counter
 from surge.backtest import HOUR,STEP,TARGETS,Signal,first_open_after,archived_label_bars,outcome
 from surge.shadow_quality import phase,dormant_watch
+from surge.candidate_expansion import select_before_labels,evaluate as evaluate_expansion
 
 def review(archive,report,receipt,source,cutoff):
     pub=receipt['published_at'];hours,target=TARGETS[report['target']]
@@ -14,6 +15,7 @@ def review(archive,report,receipt,source,cutoff):
     left=entry//HOUR*HOUR;right=min(cutoff,((end+HOUR-1)//HOUR)*HOUR)
     ranks=report['rankings'];picks={m for v in ranks.values() for m in v}
     scores={r['market']:r for r in report['predictions']}
+    expansion=select_before_labels(source,report);all_labels={}
     counts=Counter();hits=[];selected={};model_hits=Counter();model_unknown=Counter();patterns={};stages={};exclusion_counts={};filter_outcomes={}
     for row in source:
         m=row['market']
@@ -27,6 +29,7 @@ def review(archive,report,receipt,source,cutoff):
         pattern=dormant_watch(row)
         for family in pattern['families'] if pattern['status']=='dormant_base_watch' else []:
             patterns.setdefault(family,Counter())[state]+=1
+        all_labels[m]=state
         counts[state]+=1
         stage='selected_by_any' if m in picks else 'ranked_not_selected' if m in scores else 'excluded_before_ranking'
         stages.setdefault(stage,Counter())[state]+=1
@@ -51,6 +54,7 @@ def review(archive,report,receipt,source,cutoff):
         'failure_stages':{n:dict(v) for n,v in stages.items()},
         'exclusion_outcomes':{n:dict(v) for n,v in exclusion_counts.items()},
         'filter_outcomes':{n:dict(v) for n,v in filter_outcomes.items()},
+        'candidate_expansion':evaluate_expansion(expansion,all_labels,ranks.get('baseline',[])),
         'selected_outcomes':selected,'model_hits':{n:model_hits[n] for n in ranks},
         'model_unknown':{n:model_unknown[n] for n in ranks},
         'limitations':['Universe frozen at original snapshot; missing coverage stays unknown.',
