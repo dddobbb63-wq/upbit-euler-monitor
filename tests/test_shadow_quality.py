@@ -69,3 +69,17 @@ class QualityTests(unittest.TestCase):
         self.assertIsNotNone(a['oscillators']['macd_hist'])
         q['unverified_intervals']=1
         self.assertEqual(trade_event_context(bars,q,frame,end)['status'],'not_verified_gap_context')
+
+    def test_pod_short_daily_suffix(self):
+        from surge.shadow_quality import dormant_watch
+        row={'timeframes':{'h4':{'rvol20':.05685,'bb_prior_width_percentile':.175},
+            'day':{'rvol20':.286,'obv_trend20':.46148,'macd_hist':3.4679,'bb_prior_width_percentile':.128}},
+            'data_quality':{'h4':{'contiguous':200,'observed':200,'unverified_intervals':0},
+            'day':{'contiguous':60,'observed':60,'unverified_intervals':140}}}
+        result=dormant_watch(row)
+        self.assertEqual(result['verified_indicator_suffix_only'],['day'])
+        self.assertFalse(result['coverage_checked'])
+        self.assertTrue(result['short_history_proxy'])
+        self.assertIn('fluent_accumulation_recovery',result['families'])
+        row['aggregate_mismatches']=[{'parent':'day','child':'h4'}]
+        self.assertNotIn('fluent_accumulation_recovery',dormant_watch(row)['families'])
