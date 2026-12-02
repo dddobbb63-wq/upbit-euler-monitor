@@ -20,7 +20,7 @@ PROJECTS={
  'SNX':('synthetix','synthetix network token','synthetix network'),
  'AVNT':('avantis',), 'ETHFI':('ether.fi','etherfi'),
  'ORCA':('orca',), 'BIGTIME':('big time','bigtime')}
-MAX_CALLS=4+len(PROJECTS)*len(BASE)
+MAX_CALLS=3+len(PROJECTS)*(len(BASE)+1)
 RESTRICTED={403,418,429,451}
 
 def pair(asset,venue):
@@ -49,10 +49,20 @@ def discover(venue):
     if venue in ('upbit','bithumb'):
         return listing(venue,get(venue,'/market/all',is_details='true'))
     if venue=='binance':
-        # Spot metadata with permission sets omitted reduces payload size.
-        # Avoid symbols=[...] because one delisted pair can invalidate the entire request.
-        return listing(venue,get(venue,'/exchangeInfo',permissions='SPOT',showPermissionSets='false'))
+        raise ValueError('Binance requires bounded individual symbol lookup')
     return listing(venue,get(venue,'/products'))
+
+def discover_binance(asset):
+    try:
+        entries=listing('binance',get('binance','/exchangeInfo',symbol=pair(asset,'binance'),showPermissionSets='false'))
+    except HTTPError as e:
+        if e.code==400:
+            try:body=json.loads(e.read(4096))
+            except (ValueError,OSError):body={}
+            if isinstance(body,dict) and body.get('code')==-1121:return {}
+        raise
+    if set(entries)!={pair(asset,'binance')}:raise ValueError('Unexpected symbol response')
+    return entries
 
 def mapped(asset,venue,entries):
     if entries is None:return 'listing_unavailable'
@@ -75,6 +85,7 @@ def probe():
     cutoff=(int(time.time())-60)//STEP*STEP
     lists={};errors={};halted={};attempts=0
     for v in BASE:
+        if v=='binance':continue
         attempts+=1
         try:lists[v]=discover(v)
         except HTTPError as e:
@@ -87,7 +98,18 @@ def probe():
     for a in PROJECTS:
         rows[a]={}
         for v in BASE:
-            state=mapped(a,v,lists[v])
+            entries=lists.get(v)
+            if v=='binance' and v not in halted:
+                if attempts>=MAX_CALLS:raise RuntimeError('Request budget exceeded')
+                attempts+=1
+                try:entries=discover_binance(a)
+                except HTTPError as e:
+                    errors[a+':'+v]=f'HTTP {e.code}'
+                    if e.code in RESTRICTED:halted[v]=e.code
+                except (OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+                    errors[a+':'+v]=str(e)[:180]
+                time.sleep(.25)
+            state=mapped(a,v,entries)
             record={'market':pair(a,v),'mapping_status':state,'status':state,'quote':QUOTE[v]}
             if v in halted:record['status']='venue_halted'
             elif state=='provisional_mapping':
