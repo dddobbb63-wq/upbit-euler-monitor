@@ -38,3 +38,19 @@ class SparseTests(unittest.TestCase):
         result = research_features(self.frame,4500,self.bars,[(0,4500)])
         self.assertEqual(result['quality']['normalized_contiguous'],5)
         self.assertEqual(result['features']['close'],10)
+
+    def test_reversal_independent_of_production_gate(self):
+        from surge.sparse_research import reversal_priority
+        features = {'week':{'rsi':26},'day':{'rvol20':2.7,'bb_prior_width_percentile':.075,
+                    'macd_hist':.07,'wyckoff':{'spring_reclaim':True}},
+                    'h1':{'rvol20':1},'m15':{'rvol20':1}}
+        self.assertGreater(reversal_priority(features,{})['score'],60)
+        self.assertIsNone(reversal_priority(features,{'h1':{'api_error':'timeout'}}))
+        features['h1']['rvol20']=None
+        self.assertIsNone(reversal_priority(features,{}))
+
+    def test_trade_unknown_gap_rejected(self):
+        from surge.sparse_research import research_trade_flow
+        w = sparse_window(self.frame,3600,self.bars,[(0,900),(2700,3600)])
+        result = research_trade_flow(None,'KRW-X',3600,w)
+        self.assertEqual(result['reason'],'closed_m15_candles_missing')
