@@ -1,0 +1,57 @@
+name: Orderbook research
+on:
+  pull_request:
+    paths:
+      - 'surge/orderbook_research.py'
+      - 'tests/test_orderbook_research.py'
+      - 'surge/realtime_trades.py'
+      - '.github/workflows/orderbook-research.yml'
+  workflow_dispatch:
+    inputs:
+      markets:
+        description: 'Comma-separated KRW markets (maximum 12)'
+        required: true
+        default: 'KRW-BTC'
+      seconds:
+        description: 'Capture duration in seconds (30–900)'
+        required: true
+        default: '120'
+permissions:
+  contents: read
+concurrency:
+  group: orderbook-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_orderbook_research.py' -v
+  capture:
+    if: github.event_name == 'workflow_dispatch'
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'websockets==15.0.1'
+      - run: python -m surge.orderbook_research --markets "$MARKETS" --seconds "$SECONDS_LIMIT"
+        env:
+          MARKETS: ${{ inputs.markets }}
+          SECONDS_LIMIT: ${{ inputs.seconds }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orderbook-research
+          path: orderbook-output/
+          retention-days: 7
+          if-no-files-found: error
