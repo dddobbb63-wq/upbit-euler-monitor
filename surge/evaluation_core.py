@@ -23,7 +23,7 @@ class Evaluation:
     entry_price:float
     net_return:float
     hit:bool
-    mae:float
+    mae:float | None
     mfe:float
 
 
@@ -49,6 +49,7 @@ def evaluate_path(bars,publication,entry,end,step,target,*,missing_policy):
     price=first.open
     if not isfinite(price) or price<=0:raise ValueError('Invalid entry price')
     low=high=price
+    low_complete=True
     for t in range(entry,end,step):
         bar=bars.get(t)
         if bar is None:return None
@@ -57,10 +58,11 @@ def evaluate_path(bars,publication,entry,end,step,target,*,missing_policy):
         if l is not None:
             if not isfinite(l) or l<=0:raise ValueError('Invalid low')
             low=min(low,l)
+        else:low_complete=False
         h=bar.high;c=bar.close
         if not all(isfinite(x) and x>0 for x in (h,c)):raise ValueError('Invalid candle price')
         high=max(high,h)
         if target is not None and h>=price*(1+target):
-            return Evaluation(entry,t+step,price,net_return(price,price*(1+target)),True,low/price-1,high/price-1)
+            return Evaluation(entry,t+step,price,net_return(price,price*(1+target)),True,low/price-1 if low_complete else None,high/price-1)
     result=net_return(price,c)
-    return Evaluation(entry,end,price,result,target is None and result>0,low/price-1,high/price-1)
+    return Evaluation(entry,end,price,result,target is None and result>0,low/price-1 if low_complete else None,high/price-1)
