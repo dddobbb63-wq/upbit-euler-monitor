@@ -121,13 +121,15 @@ def participation(bars):
                 for a, b in zip(bars, bars[1:])]
         result['obv'] = sum(flow)
         if len(flow) >= 20:
-            result['obv_trend20'] = sum(flow[-20:]) / sum(b.volume for b in bars[-20:])
+            denominator = sum(b.volume for b in bars[-20:])
+            result['obv_trend20'] = sum(flow[-20:]) / denominator if denominator else None
     if len(bars) >= 20:
         sample = bars[-20:]
         volume = sum(bar.volume for bar in sample)
         mf = sum((2 * bar.close - bar.high - bar.low) / (bar.high - bar.low) * bar.volume
                  for bar in sample if bar.high > bar.low)
-        result.update(cmf=mf / volume, vwap20=sum(bar.value for bar in sample) / volume)
+        if volume:
+            result.update(cmf=mf / volume, vwap20=sum(bar.value for bar in sample) / volume)
     if len(bars) >= 21:
         normal = median([bar.value for bar in bars[-21:-1]])
         result.update(median_value20=normal, rvol20=bars[-1].value / normal if normal else None)
@@ -173,7 +175,8 @@ def wyckoff(bars, values):
     spring = any(b.low < support and b.close > support for b in recent) and current.close > support
     base = (ceiling - support) / support <= 0.18
     strength = current.close > ceiling and (values['rvol20'] or 0) >= 1.5
-    absorption = values['cmf'] > 0.05 and values['obv_trend20'] > 0.05
+    absorption = (values['cmf'] is not None and values['obv_trend20'] is not None
+                  and values['cmf'] > 0.05 and values['obv_trend20'] > 0.05)
     return {'range_base': base, 'spring_reclaim': spring,
             'sign_of_strength': strength, 'absorption': absorption}
 
