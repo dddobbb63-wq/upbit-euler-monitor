@@ -3,6 +3,7 @@ import json
 import re
 import time
 from urllib.request import Request,urlopen
+from urllib.error import HTTPError
 from pathlib import Path
 from datetime import datetime,timezone
 
@@ -14,6 +15,8 @@ TOKENS={'LINK':'0x514910771af9ca656af840dff83e8264ecf986ca',
 BLOCKS=120
 CHUNK=30
 MAX_CALLS=160
+MAX_RESEARCH_BLOCKS=1080
+MAX_RESEARCH_CALLS=1200
 ZERO='0x'+'0'*40
 
 def iso(t):return datetime.fromtimestamp(t,timezone.utc).isoformat()
@@ -34,10 +37,16 @@ def address_topic(x):
     return '0x'+s[26:]
 
 class Client:
-    def __init__(self):
+    def __init__(self,max_calls=MAX_CALLS):
+        if type(max_calls) is not int or not 1<=max_calls<=MAX_RESEARCH_CALLS:
+            raise ValueError('Invalid RPC budget')
         self.calls=0
+        self.max_calls=max_calls
+        self.halted_status=None
     def call(self,method,params):
-        if self.calls>=MAX_CALLS:raise RuntimeError('RPC budget exhausted')
+        if self.halted_status is not None:
+            raise RuntimeError('RPC halted after HTTP '+str(self.halted_status))
+        if self.calls>=self.max_calls:raise RuntimeError('RPC budget exhausted')
         self.calls+=1
         req=Request(RPC,data=json.dumps({'jsonrpc':'2.0','id':self.calls,'method':method,'params':params}).encode(),
                     headers={'Content-Type':'application/json','User-Agent':'surge-research/9.9'})
@@ -49,6 +58,9 @@ class Client:
             if v.get('jsonrpc')!='2.0' or v.get('id')!=self.calls or 'error' in v or 'result' not in v:
                 raise ValueError('RPC error or mismatched response')
             return v['result']
+        except HTTPError as e:
+            if e.code in (403,418,429,451):self.halted_status=e.code
+            raise
         finally:time.sleep(.25)
 
 def header(raw):
@@ -72,11 +84,19 @@ def parse_log(row,start,end,headers):
             'tx_hash':fixed_hex(row['transactionHash'],64),'log_index':quantity(row['logIndex']),
             'sender':sender,'receiver':receiver,'amount_raw':str(amount),'kind':kind}
 
-def collect(client):
+def collect(client,block_count=BLOCKS):
+    if type(block_count) is not int or not 1<=block_count<=MAX_RESEARCH_BLOCKS:
+        raise ValueError('Invalid block count')
     if quantity(client.call('eth_chainId',[]))!=1:raise ValueError('Wrong chain')
     anchor=header(client.call('eth_getBlockByNumber',['finalized',False]))
-    end=anchor['number'];start=end-BLOCKS+1
+    end=anchor['number'];start=end-block_count+1
     if start<0:raise ValueError('Invalid finalized range')
+    decimals={}
+    for symbol,contract in TOKENS.items():
+        raw=client.call('eth_call',[{'to':contract,'data':'0x313ce567'},hex(end)])
+        d=int(fixed_hex(raw,64),16)
+        if d!=18:raise ValueError('Unexpected token decimals')
+        decimals[symbol]=d
     headers={}
     for n in range(start,end+1):
         b=header(client.call('eth_getBlockByNumber',[hex(n),False]))
@@ -84,12 +104,6 @@ def collect(client):
             raise ValueError('Discontinuous header chain')
         headers[n]=b
     if headers[end]!=anchor:raise ValueError('Finalized anchor changed')
-    decimals={}
-    for symbol,contract in TOKENS.items():
-        raw=client.call('eth_call',[{'to':contract,'data':'0x313ce567'},hex(end)])
-        d=int(fixed_hex(raw,64),16)
-        if d!=18:raise ValueError('Unexpected token decimals')
-        decimals[symbol]=d
     events=[];seen=set()
     for lo in range(start,end+1,CHUNK):
         hi=min(end,lo+CHUNK-1)
