@@ -152,6 +152,8 @@ def main():
                 missed.append(review(Archive(db),p,v['receipt'],json.loads(raw),cutoff))
             output['miss_audit']={'cohorts':missed,'mature_total':len(mature),'limit':24}
             print('Miss audit: '+json.dumps([{'artifact_id':v['artifact_id'],'counts':v['counts'],'missed_by_all':v['missed_by_all']} for v in missed]))
+            for v in missed:
+                print('MISS_STAGE_AUDIT '+json.dumps({k:v[k] for k in ('artifact_id','as_of','published_at','failure_stages','exclusion_outcomes','filter_outcomes')}),flush=True)
         output.update(status='research_evaluation' if results else 'awaiting_mature_backup' if pairs else output['status'],
             backup_artifact_id=art['id'],backup_sha256=m['sha256'],backup_created_at=m['created_at_utc'],
             cutoff=cutoff,awaiting_backup=len(pairs)-len(eligible),results=results,summary=aggregate(results))
