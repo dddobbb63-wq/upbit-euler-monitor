@@ -8,6 +8,7 @@ import time
 from urllib.error import HTTPError
 from dataclasses import asdict
 from surge.cross_venue import ASSETS,BASE,STEP,fetch,features,iso
+from surge.venue_volume import evaluate as evaluate_volume
 
 DAYS=7
 CHUNK=180*STEP
@@ -88,6 +89,10 @@ def main():
         print('VENUE_LEAD '+json.dumps({'asset':asset,'comparison':report['rows'][asset]},allow_nan=False),flush=True)
     (root/'summary.json').write_text(json.dumps(report,allow_nan=False))
     (root/'candles.json').write_text(json.dumps({a:{v:[asdict(bars[t]) for t in sorted(bars)] for v,bars in vs.items()} for a,vs in data.items()},allow_nan=False))
+    volume=evaluate_volume(data,start,end)
+    (root/'volume-comparison.json').write_text(json.dumps(volume,allow_nan=False),encoding='utf-8')
+    for name,row in volume['splits'].items():
+        print('VENUE_VOLUME '+json.dumps({'split':name,**row},allow_nan=False),flush=True)
     print('VENUE_LEAD_SUMMARY '+json.dumps({'attempts':attempts,'errors':len(errors),'halted':halted,
       'pairs_with_30_plus':sum(r['last_two_days']['common_pairs']>=30 for vs in report['rows'].values() for r in vs.values())}),flush=True)
     if not any(r['last_two_days']['common_pairs']>=30 for vs in report['rows'].values() for r in vs.values()):
