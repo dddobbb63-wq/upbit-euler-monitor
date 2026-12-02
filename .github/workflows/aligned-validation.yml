@@ -1,0 +1,69 @@
+name: Aligned validation and history inventory
+on:
+  pull_request:
+    paths:
+      - 'surge/aligned_trial.py'
+      - 'surge/history_inventory.py'
+      - 'tests/test_aligned_validation.py'
+      - '.github/workflows/aligned-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: aligned-validation
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_aligned_validation.py' -v
+  inventory:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.history_inventory --output validation-output/inventory.json --workdir /tmp/verified-history
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: history-inventory-90d
+          path: validation-output/
+          retention-days: 14
+  aligned-live-trial:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'websockets==15.0.1'
+      - run: python -m surge.aligned_trial
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aligned-live-trial
+          path: aligned-output/
+          retention-days: 14
+          if-no-files-found: warn
