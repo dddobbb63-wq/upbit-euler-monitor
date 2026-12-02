@@ -25,3 +25,10 @@ def sparse_window(frame, as_of, bars, ranges, suspect=()):
                    synthetic_utc=[iso(t) for t in synthetic],
                    no_trade_ratio=raw.quality['no_trade_intervals']/frame.count)
     return Window(recent, quality)
+
+
+def research_features(frame, as_of, bars, ranges, suspect=(), btc=()):
+    """Return separate research features and raw/normalized coverage metadata."""
+    from surge.indicators import indicators
+    view = sparse_window(frame, as_of, bars, ranges, suspect)
+    return {'features': indicators(view.bars, btc), 'quality': view.quality}

@@ -24,3 +24,17 @@ class SparseTests(unittest.TestCase):
     def test_future_excluded(self):
         w = sparse_window(self.frame, 4500, self.bars+[Candle(4500,99,99,99,99,1,99)], [(0,5400)])
         self.assertEqual(w.bars[-1].close, 10)
+
+    def test_zero_volume_indicators(self):
+        from surge.indicators import indicators
+        bars = [Candle(i*900,10,10,10,10,0,0) for i in range(60)]
+        result = indicators(bars)
+        for key in ('cmf','vwap20','obv_trend20','rvol20'):
+            self.assertIsNone(result[key])
+        self.assertFalse(result['wyckoff']['absorption'])
+
+    def test_research_features(self):
+        from surge.sparse_research import research_features
+        result = research_features(self.frame,4500,self.bars,[(0,4500)])
+        self.assertEqual(result['quality']['normalized_contiguous'],5)
+        self.assertEqual(result['features']['close'],10)
