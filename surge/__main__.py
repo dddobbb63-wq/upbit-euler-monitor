@@ -123,7 +123,10 @@ def scan(client, store, out, as_of, trade_pages=8):
     signals = [r for r in eligible if r['signal']]
     rankings = watch_lists(rows, backtest.K)
     rebounds = reversal_watch(rows, backtest.K)
+    from surge.quiet_base import watch as quiet_base_watch
+    quiet = quiet_base_watch(rows)
     report = {
+        'quiet_base_watch': quiet,
         'schema_version': '2.1', 'as_of_utc': iso(as_of), 'available_at_utc': available,
         'market_observed_utc': iso(observed), 'market_count': len(markets), 'fresh_h1_count': fresh,
         'eligible_count': len(eligible), 'signal_count': len(signals),
@@ -155,6 +158,11 @@ def scan(client, store, out, as_of, trade_pages=8):
     md.extend([f"- 장기 하락 후 급반등 후보 {', '.join(row['market'] for row in rebounds) or '없음'}",
                '- 순위 점수는 검증 중인 우선순위입니다.', '',
                '전체 종목, 시간봉별 지표와 누락 사유는 surge_all_scores.json에서 확인할 수 있습니다.'])
+    md.extend(['', '## Quiet-base research watch (not a trading signal)',
+               '- Quiet base: ' + (', '.join(r['market'] for r in quiet['rankings']) or 'none'),
+               '- Timing unconfirmed: ' + (', '.join(r['market'] for r in quiet['timing_unconfirmed']) or 'none'),
+               '- Already moved: ' + (', '.join(r['market'] for r in quiet['late_confirmations']) or 'none'),
+               '- Low liquidity, negative CMF and missing flow remain explicit risks.'])
     save_json(out / 'surge_latest.json', report)
     save_json(out / 'surge_all_scores.json', rows)
     atomic_write(out / 'surge_latest.md', '\n'.join(md) + '\n')
