@@ -1,0 +1,21 @@
+name: Oversold reversal fusion research
+on:
+  pull_request:
+    paths:
+      - 'surge/reversal_fusion.py'
+      - 'tests/test_reversal_fusion.py'
+      - '.github/workflows/reversal-fusion-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_reversal_fusion.py' -v
