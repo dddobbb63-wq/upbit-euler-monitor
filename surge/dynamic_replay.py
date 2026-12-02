@@ -19,6 +19,7 @@ from surge.second_leg_replay import verified,label,stats,HOUR,HORIZON,DELAY,STEP
 from surge.continuation_research import candle_pattern
 from surge.dynamic_continuation import dynamic_pattern,LOOKBACK
 from surge.risk_comparison import scenarios,summarize as summarize_risk
+from surge.continuation_events import event_grid,summarize_events
 
 RUN_ID=46818679721
 ARTIFACT_ID=15575375659
@@ -71,12 +72,14 @@ def evaluate(archive,markets,start,end):
             start+(end-start)*4//(5*HOUR)*HOUR,end]
     parts=list(zip(('development','validation','holdout'),bounds,bounds[1:]))
     results={n:{'counts':Counter(),'signals':defaultdict(list),'raw':Counter(),
-                'coverage':Counter(),'by_market':defaultdict(Counter),'until_exit':defaultdict(list),'policy_diff':Counter(),'risk_rows':[]} for n,_,_ in parts}
+                'coverage':Counter(),'by_market':defaultdict(Counter),'until_exit':defaultdict(list),'policy_diff':Counter(),'risk_rows':[],'event_rows':[]} for n,_,_ in parts}
     for m in markets:
         bars,good,bad=verified(archive,m,start,end)
         for name,a,b in parts:
             r=results[name];next_allowed={k:a for k in STRATEGIES}
-            for t in range(a+LOOKBACK*STEP,b-HORIZON-DELAY+1,STEP):
+            decisions=range(a+LOOKBACK*STEP,b-HORIZON-DELAY+1,STEP)
+            selected={k:[] for k in STRATEGIES}
+            for t in decisions:
                 seq=suffix(bars,t)
                 fixed=candle_pattern(seq[-12:] if len(seq)>=12 else None,t)
                 dyn=dynamic_pattern(seq,t)
@@ -91,6 +94,7 @@ def evaluate(archive,markets,start,end):
                     # Per-market cooldown applies even if outcome is missing.
                     # Equal fixed holding horizon avoids choosing exit time using labels.
                     next_allowed[k]=t+DELAY+HORIZON
+                    selected[k].append(t)
                     conservative=label(bars,t+DELAY)
                     early=label(bars,t+DELAY,missing_policy='until_exit')
                     r['signals'][k].append(conservative)
@@ -99,12 +103,14 @@ def evaluate(archive,markets,start,end):
                     if k=='dynamic_5m_shared':
                         r['risk_rows'].append(scenarios(bars,t+DELAY,seq,dyn))
                     r['by_market'][m][k]+=1
+            r['event_rows'].append(event_grid(bars,decisions,selected))
     out={}
     for name,a,b in parts:
         r=results[name]
         out[name]={'start_utc':iso(a),'end_utc':iso(b),
             'grid_count':r['counts']['grid'],'coverage':dict(r['coverage']),
             'risk_comparison':summarize_risk(r['risk_rows']),
+            'event_comparison':summarize_events(r['event_rows'],STRATEGIES),
             'strategies':{k:{'raw_signals':r['raw'][k],**stats(r['signals'][k]),
                             'markets_with_signals':sum(c[k]>0 for c in r['by_market'].values()),
                             'until_exit_policy':stats(r['until_exit'][k]),
