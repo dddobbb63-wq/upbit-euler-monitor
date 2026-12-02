@@ -1,5 +1,6 @@
 """Bounded read-only public spot feeds. Quote currencies are never conflated."""
-from dataclasses import dataclass
+from dataclasses import dataclass,asdict
+from pathlib import Path
 from datetime import datetime,timezone
 from math import isfinite
 from urllib.request import Request,urlopen
@@ -8,6 +9,7 @@ from urllib.error import HTTPError
 import json
 import time
 from statistics import median
+from collections import Counter
 
 STEP=300
 # Explicit conservative identity allowlist; no automatic ticker-only joining.
@@ -100,7 +102,8 @@ def probe(assets=ASSETS):
                 f=features(bars,end)
                 record[venue]={'status':'ready' if f is not None else 'insufficient',
                     'quote':QUOTE[venue],'observed_bars':len(bars),'features':f,
-                    'received_at_utc':iso(time.time())}
+                    'received_at_utc':iso(time.time()),
+                    'bars':[asdict(bars[t]) for t in sorted(bars)]}
             except HTTPError as e:
                 record[venue]={'status':'http_error','http_status':e.code}
                 if e.code in (403,418,429,451):halted[venue]=e.code
@@ -115,3 +118,19 @@ def probe(assets=ASSETS):
                            'Coinbase quote turnover unavailable; never estimated from close times volume.',
                            'One bounded snapshot, not evidence of temporal predictive lead or execution.',
                            'Public endpoint access may be restricted; no bypass or live score changes.']}
+
+def main():
+    root=Path('cross-venue-output');root.mkdir(exist_ok=False)
+    report=probe()
+    (root/'snapshot.json').write_text(json.dumps(report,allow_nan=False),encoding='utf-8')
+    for asset,record in report['rows'].items():
+        print('CROSS_VENUE '+json.dumps({'asset':asset,'venues':{v:{k:x for k,x in r.items() if k!='bars'} for v,r in record.items()}},allow_nan=False),flush=True)
+    counts={v:dict(Counter(r[v]['status'] for r in report['rows'].values())) for v in BASE}
+    print('CROSS_VENUE_SUMMARY '+json.dumps({'cutoff_utc':report['cutoff_utc'],'attempts':report['attempts'],
+                                            'counts':counts,'halted_venues':report['halted_venues']}),flush=True)
+    if not any(r['upbit']['status']=='ready' for r in report['rows'].values()):
+        raise RuntimeError('No usable Upbit reference')
+    if not any(r[v]['status']=='ready' for r in report['rows'].values() for v in BASE if v!='upbit'):
+        raise RuntimeError('No usable comparison venue')
+
+if __name__=='__main__':main()
