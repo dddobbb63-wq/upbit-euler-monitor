@@ -72,3 +72,15 @@ class SparseTests(unittest.TestCase):
         self.assertEqual(due_intraday_tasks(['KRW-A'], 1250,
                          {('KRW-A','m15'):900,('KRW-A','m5'):900}),
                          [('KRW-A','m5',1200)])
+
+    def test_all_volume_alerts_retained(self):
+        from surge.sparse_research import select_research_watch
+        rows=[{'market':str(i),'market_alerts':['TRADING_VOLUME_SOARING']} for i in range(30)]
+        self.assertEqual(len(select_research_watch(rows,1,1,12)),30)
+
+    def test_diagnostics_and_sparse_burst(self):
+        from surge.sparse_research import reversal_diagnostics,sparse_burst
+        self.assertIn('week:missing_rsi',reversal_diagnostics({},{}))
+        f={'m15':{'rvol20':3},'day':{'rvol20':2}}
+        self.assertIsNotNone(sparse_burst(f,{'m15':{'no_trade_ratio':.2}}))
+        self.assertIsNone(sparse_burst(f,{'m15':{'no_trade_ratio':.2,'api_error':'timeout'}}))

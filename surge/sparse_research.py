@@ -79,13 +79,16 @@ def select_research_watch(rows, observed_at, decision_at, limit=12):
         alerts = set(row.get('market_alerts') or ())
         setup = row.get('sparse_reversal') or {}
         volume_alert = 'TRADING_VOLUME_SOARING' in alerts
-        if not volume_alert and not setup:
+        burst = row.get('sparse_burst') or {}
+        if not volume_alert and not setup and not burst:
             continue
         ranked.append({'market':row['market'], 'volume_alert':volume_alert,
-                       'alerts':sorted(alerts), 'setup_score':setup.get('score'),
+                       'alerts':sorted(alerts), 'setup_score':max(setup.get('score',0),burst.get('score',0)),
                        'trade_warning':bool(row.get('trade_warning')),
                        'status':'attention_only'})
-    return sorted(ranked,key=lambda r:(not r['volume_alert'], -(r['setup_score'] or 0),r['market']))[:max(0,min(24,limit))]
+    ordered = sorted(ranked,key=lambda r:(not r['volume_alert'], -(r['setup_score'] or 0),r['market']))
+    # All volume alerts are retained in the attention ledger; API budget is separate.
+    return ordered[:max(sum(r['volume_alert'] for r in ordered),max(0,min(24,limit)))]
 
 
 def due_intraday_tasks(markets, as_of, last_completed):
@@ -98,3 +101,37 @@ def due_intraday_tasks(markets, as_of, last_completed):
             if last_completed.get((market,name),-1) < end:
                 tasks.append((market,name,end))
     return tasks
+
+
+def reversal_diagnostics(features, quality):
+    keys = {'week':('rsi',),'day':('rvol20','bb_prior_width_percentile','macd_hist'),
+            'h1':('rvol20',),'m15':('rvol20',)}
+    reasons = []
+    for frame, fields in keys.items():
+        if (quality.get(frame) or {}).get('api_error'):
+            reasons.append(frame+':api_error')
+        for field in fields:
+            if (features.get(frame) or {}).get(field) is None:
+                reasons.append(frame+':missing_'+field)
+    if not reasons:
+        if features['week']['rsi'] > 40:
+            reasons.append('weekly_rsi_above_threshold')
+        if features['day']['rvol20'] < 1.5:
+            reasons.append('daily_volume_below_threshold')
+    return reasons
+
+
+def sparse_burst(features, quality):
+    """Independent sparse-market attention score; not a trading signal."""
+    q = quality.get('m15') or {}
+    fast = features.get('m15') or {}
+    day = features.get('day') or {}
+    ratio = q.get('no_trade_ratio')
+    if q.get('api_error') or ratio is None or ratio < .05:
+        return None
+    if fast.get('rvol20') is None or day.get('rvol20') is None:
+        return None
+    if max(fast['rvol20'],day['rvol20']) < 2:
+        return None
+    score = 30*min(1,ratio/.25)+40*min(1,fast['rvol20']/5)+30*min(1,day['rvol20']/4)
+    return {'score':round(score,2),'status':'attention_only','requires_trade_confirmation':True}
