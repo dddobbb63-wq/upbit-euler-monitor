@@ -4,6 +4,9 @@ on:
     paths:
       - 'surge/dynamic_continuation.py'
       - 'surge/dynamic_replay.py'
+      - 'surge/continuation_events.py'
+      - 'tests/test_continuation_events.py'
+      - 'tests/dynamic_reference.py'
       - 'surge/evaluation_core.py'
       - 'surge/risk_execution.py'
       - 'surge/risk_comparison.py'
@@ -34,6 +37,7 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_evaluation_core.py' -v
       - run: python -m unittest discover -s tests -p 'test_risk_execution.py' -v
       - run: python -m unittest discover -s tests -p 'test_dynamic_continuation.py' -v
+      - run: python -m unittest discover -s tests -p 'test_continuation_events.py' -v
       - run: python -m unittest discover -s tests -p 'test_second_leg_replay.py' -v
   replay:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
