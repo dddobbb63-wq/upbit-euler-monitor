@@ -1,7 +1,7 @@
 """Bounded point-in-time universe review, research only; no fitting on outcomes."""
 from collections import Counter
 from surge.backtest import HOUR,STEP,TARGETS,Signal,first_open_after,archived_label_bars,outcome
-from surge.shadow_quality import phase
+from surge.shadow_quality import phase,dormant_watch
 
 def review(archive,report,receipt,source,cutoff):
     pub=receipt['published_at'];hours,target=TARGETS[report['target']]
@@ -14,7 +14,7 @@ def review(archive,report,receipt,source,cutoff):
     left=entry//HOUR*HOUR;right=min(cutoff,((end+HOUR-1)//HOUR)*HOUR)
     ranks=report['rankings'];picks={m for v in ranks.values() for m in v}
     scores={r['market']:r for r in report['predictions']}
-    counts=Counter();hits=[];selected={};model_hits=Counter();model_unknown=Counter()
+    counts=Counter();hits=[];selected={};model_hits=Counter();model_unknown=Counter();patterns={}
     for row in source:
         m=row['market']
         if not m.startswith('KRW-') or m in ('KRW-BTC','KRW-EUL'):continue
@@ -24,6 +24,9 @@ def review(archive,report,receipt,source,cutoff):
         bars={k:b for k,b in bars.items() if k//HOUR*HOUR in parents and all(any(a<=k//HOUR*HOUR and k//HOUR*HOUR+HOUR<=z for a,z in rr) for rr in ranges)}
         o=outcome(bars,Signal(report['as_of'],m,{},False,entry,published_at=pub),hours,target)
         state='unknown' if o is None else 'positive' if o.hit else 'negative'
+        pattern=dormant_watch(row)
+        for family in pattern['families'] if pattern['status']=='dormant_base_watch' else []:
+            patterns.setdefault(family,Counter())[state]+=1
         counts[state]+=1
         if m in scores:counts['eligible_'+state]+=1
         if m in picks:selected[m]=state
@@ -34,9 +37,9 @@ def review(archive,report,receipt,source,cutoff):
         if state=='positive':
             hits.append({'market':m,'picked_by':[n for n,v in ranks.items() if m in v],
                 'eligible':m in scores,'exclusion':report.get('exclusions',{}).get(m),
-                'baseline':row.get('score'),'model_scores':scores.get(m),'phase':phase(row),'filters':row.get('filters'),'net_return':o.net_return})
+                'baseline':row.get('score'),'model_scores':scores.get(m),'phase':phase(row),'dormant':pattern,'filters':row.get('filters'),'net_return':o.net_return})
     return {'artifact_id':receipt['artifact_id'],'as_of':report['as_of'],'published_at':pub,
-        'counts':dict(counts),'actual_hits':hits,'missed_by_all':sum(not h['picked_by'] for h in hits),
+        'counts':dict(counts),'pattern_outcomes':{n:dict(v) for n,v in patterns.items()},'actual_hits':hits,'missed_by_all':sum(not h['picked_by'] for h in hits),
         'selected_outcomes':selected,'model_hits':{n:model_hits[n] for n in ranks},
         'model_unknown':{n:model_unknown[n] for n in ranks},
         'limitations':['Universe frozen at original snapshot; missing coverage stays unknown.',
