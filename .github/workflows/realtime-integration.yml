@@ -1,0 +1,52 @@
+name: Integrated realtime research
+on:
+  pull_request:
+    paths:
+      - 'surge/realtime*.py'
+      - 'surge/orderbook_research.py'
+      - 'surge/reversal_fusion.py'
+      - 'tests/test_realtime*.py'
+      - 'tests/test_orderbook_research.py'
+      - 'tests/test_reversal_fusion.py'
+      - '.github/workflows/realtime-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: realtime-integration
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_realtime*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_orderbook_research.py' -v
+      - run: python -m unittest discover -s tests -p 'test_reversal_fusion.py' -v
+  live-smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'websockets==15.0.1'
+      - run: python -m surge.realtime_integration_trial
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realtime-integration-research
+          path: integration-output/
+          retention-days: 7
+          if-no-files-found: warn
