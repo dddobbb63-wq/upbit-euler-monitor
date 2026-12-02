@@ -62,3 +62,17 @@ def price_check(rows,markets,tickers,observed_at):
         drift=price/base-1
         result[m]={'status':'price_moved' if abs(drift)>=PRICE_DRIFT else 'within_band','price':price,'reference_price':base,'drift':drift,'trade_timestamp_ms':stamp}
     return result
+
+def dormant_watch(row):
+    """Research-only liquidity drought/base pattern; never waive data integrity."""
+    tf=row.get('timeframes') or {}; h=tf.get('h4') or {}; d=tf.get('day') or {}
+    flags=[]
+    for name,frame in [('h4',h),('day',d)]:
+        rv=frame.get('rvol20'); bb=frame.get('bb_prior_width_percentile')
+        if number(rv) and 0<=rv<=.3:flags.append(name+'_volume_drought')
+        if number(bb) and 0<=bb<=.25:flags.append(name+'_compression')
+    drought=any(x.endswith('_volume_drought') for x in flags)
+    compression=any(x.endswith('_compression') for x in flags)
+    q=row.get('data_quality') or {}
+    verified=all((q.get(k) or {}).get('contiguous',0)>0 and not (q.get(k) or {}).get('api_error') for k in ('h4','day'))
+    return {'flags':flags,'status':'dormant_base_watch' if drought and compression and verified else 'unconfirmed','coverage_checked':verified,'research_only':True}
