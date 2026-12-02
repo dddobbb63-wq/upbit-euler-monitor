@@ -1,0 +1,51 @@
+name: Realtime trade research
+on:
+  pull_request:
+    paths:
+      - 'surge/realtime_trades.py'
+      - 'tests/test_realtime_trades.py'
+      - '.github/workflows/realtime-research.yml'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'Bounded capture seconds (30–7200)'
+        required: true
+        default: '120'
+permissions:
+  contents: read
+concurrency:
+  group: realtime-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_realtime_trades.py' -v
+  capture:
+    if: github.event_name == 'workflow_dispatch'
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 125
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'websockets==15.0.1'
+      - run: python -m surge.realtime_trades --seconds "$CAPTURE_SECONDS"
+        env:
+          CAPTURE_SECONDS: ${{ inputs.seconds }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realtime-trade-research
+          path: realtime-output/
+          retention-days: 7
+          if-no-files-found: error
