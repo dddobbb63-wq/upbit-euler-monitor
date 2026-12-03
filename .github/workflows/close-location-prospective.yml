@@ -1,0 +1,77 @@
+name: V10 close-location prospective comparison
+on:
+  pull_request:
+    paths:
+      - 'surge/close_location_prospective.py'
+      - 'tests/test_close_location_prospective.py'
+      - '.github/workflows/close-location-prospective.yml'
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Empty for capture; completed capture run ID for matured evaluation'
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: close-location-prospective-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_close_location*.py' -v
+  capture:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-4-5-close-location') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'research/v10-4-5-close-location' && inputs.source_run == '')
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.close_location_prospective
+      - uses: actions/upload-artifact@v4
+        with:
+          name: close-intent-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            close-prospective-output/snapshot.json
+            close-prospective-output/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  evaluate:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'research/v10-4-5-close-location' && inputs.source_run != ''
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          python -m surge.close_location_prospective --run-id "$SOURCE_RUN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: close-outcomes-${{ github.run_id }}-${{ github.run_attempt }}
+          path: close-prospective-output/outcomes.json
+          retention-days: 90
+          if-no-files-found: error
