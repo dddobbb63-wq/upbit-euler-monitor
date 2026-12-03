@@ -24,7 +24,7 @@ jobs:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_onchain_erc20.py' -v
   probe:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch'
     needs: regression
     runs-on: ubuntu-latest
     timeout-minutes: 15

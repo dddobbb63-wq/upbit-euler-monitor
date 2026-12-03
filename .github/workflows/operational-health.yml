@@ -6,6 +6,8 @@ on:
   pull_request:
     paths:
       - 'surge/operational_health.py'
+      - 'surge/operational_integrity.py'
+      - 'tests/test_operational_integrity.py'
       - 'tests/test_operational_health.py'
       - '.github/workflows/operational-health.yml'
 permissions:
@@ -27,6 +29,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p test_operational_health.py -v
+      - run: python -m unittest discover -s tests -p test_operational_integrity.py -v
       - name: Inspect actual default branch report and collector runs
         env:
           GH_TOKEN: ${{ github.token }}

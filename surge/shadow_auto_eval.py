@@ -162,6 +162,8 @@ def main():
             cutoff=cutoff,awaiting_backup=len(pairs)-len(eligible),results=results,summary=aggregate(results))
         break
     else:output['status']='no_verified_production_backup'
+    from surge.operational_integrity import performance
+    output['performance_diagnostic']=performance(output['summary'])
     write(a.output,output)
     print(json.dumps({k:v for k,v in output.items() if k not in ('results','miss_audit')},allow_nan=False))
 if __name__=='__main__':main()
