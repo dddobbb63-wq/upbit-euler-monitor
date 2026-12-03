@@ -4,9 +4,9 @@ Hypotheses only: no production eligibility, weights or trading signals change.
 Never manufacture a candle or convert unavailable flow into positive evidence.
 """
 import math
+from surge.universe_policy import RESEARCH_EXCLUDED
 
 MIN_HISTORY={'day':21,'h4':41}
-STABLE={'KRW-USDT','KRW-USDC','KRW-USD1','KRW-DAI','KRW-USDS','KRW-TUSD','KRW-USDP'}
 MAX_WATCH=12
 
 def finite(x):
@@ -35,7 +35,7 @@ def diagnose(row):
         if z.get('unverified_intervals',0):risks.append(name+'_unverified_intervals')
     if row.get('aggregate_mismatches'):reasons.append('aggregate_mismatch')
     if row.get('trade_warning') is not False:reasons.append('market_warning_or_unknown')
-    if row.get('market') in STABLE|{'KRW-BTC','KRW-EUL'}:reasons.append('excluded_market_type')
+    if row.get('market') in RESEARCH_EXCLUDED:reasons.append('excluded_market_type')
     if not isinstance(row.get('market'),str) or not row['market'].startswith('KRW-'):reasons.append('not_krw')
     if any(x in (row.get('market_alerts') or []) for x in ('DEPOSIT_AMOUNT_SOARING','GLOBAL_PRICE_DIFFERENCES','CONCENTRATION_OF_SMALL_ACCOUNTS')):
         reasons.append('market_surveillance_risk')

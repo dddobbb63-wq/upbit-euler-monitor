@@ -57,6 +57,18 @@ class ScoringTest(unittest.TestCase):
         self.assertEqual(observed['market_alerts'], ['PRICE_FLUCTUATIONS'])
         flagged = evaluate('KRW-REBOUND', views, views, AS_OF, {'market_event': dict(surveillance, warning=True)})
         self.assertFalse(flagged['signal_eligible'])
+        for market in ('KRW-USDC', 'KRW-USDT', 'KRW-XAUT'):
+            with self.subTest(market=market):
+                pegged = evaluate(market, views, views, AS_OF, {'market_event': surveillance})
+                self.assertFalse(pegged['signal_eligible'])
+                self.assertFalse(pegged['replay_eligible_without_warning'])
+                self.assertFalse(pegged['signal'])
+                self.assertEqual(pegged['filters']['market_type'], 'pegged_asset')
+                self.assertIn('market_type:pegged_asset', pegged['risks'])
+                self.assertEqual(pegged['score'], observed['score'])
+                self.assertIsNotNone(pegged['forecast'])
+                self.assertFalse(any(watch_lists([pegged], 1).values()))
+
 
     def test_reversal_requires_old_drawdown_stable_base_and_reclaim(self):
         weeks = [candle(i * 7 * DAY, 160 if i < 18 else 98) for i in range(30)]

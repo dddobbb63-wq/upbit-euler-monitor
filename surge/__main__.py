@@ -13,6 +13,7 @@ from surge.forecast import DAY_TARGETS, FORECAST_VERSION, reversal_watch, watch_
 from surge.ingest import BASE_FRAMES, check_subframes, collect_frames, trade_flow
 from surge.market import Blocked, FRAMES, Store, UTC, Upbit, iso, utc
 from surge.scoring import WEIGHTS, evaluate
+from surge.release_review import review
 from surge.shadow_quality import trade_event_context
 
 
@@ -126,6 +127,7 @@ def scan(client, store, out, as_of, trade_pages=8):
     mark('final_scoring')
     refresh_summary(out, store, as_of)
     mark('archived_backtest_refresh')
+    release = review(load_json(out / 'backtest_summary.json'))
     available = datetime.now(UTC).isoformat()
     for row in rows:
         row.update(as_of_utc=iso(as_of), available_at_utc=available)
@@ -136,7 +138,7 @@ def scan(client, store, out, as_of, trade_pages=8):
     from surge.quiet_base import watch as quiet_base_watch
     quiet = quiet_base_watch(rows)
     report = {
-        'quiet_base_watch': quiet,
+        'quiet_base_watch': quiet, 'release_review': release,
         'schema_version': '2.1', 'as_of_utc': iso(as_of), 'available_at_utc': available,
         'market_observed_utc': iso(observed), 'market_count': len(markets), 'fresh_h1_count': fresh,
         'eligible_count': len(eligible), 'signal_count': len(signals),
@@ -151,9 +153,11 @@ def scan(client, store, out, as_of, trade_pages=8):
                            'rankings': rankings},
         'reversal_watch': {'status': 'experimental_reversal', 'horizon_hours': 24, 'rankings': rebounds},
     }
-    md = ['# Surge V2.0', '', f"- 완료 캔들 기준 {iso(as_of)}",
-          f"- 신규 신호 {len(signals)}개 / 분석 대상 {len(markets)}개 / 적격 {len(eligible)}개",
-          '', '| 종목 | Surge Score | 현재가 | 신호 | 상승 근거 | 위험 요인 |',
+    md = ['# Surge V2.0', '', '- 연구 전용: 실매수 기준으로 검증되지 않았습니다.',
+          f"- 완료 캔들 기준 {iso(as_of)} / 보고서 생성 {available}",
+          f"- 규칙 탐지 {len(signals)}개 / 분석 대상 {len(markets)}개 / 적격 {len(eligible)}개",
+          f"- 실발행 최종 검증 표본: {release['holdout_observed_hours'] if release['holdout_observed_hours'] is not None else '미확인'}시간",
+          '', '| 종목 | Surge Score | 수집 당시 가격 | 규칙 상태 | 상승 근거 | 위험 요인 |',
           '|---|---:|---:|---|---|---|']
     for row in eligible[:15]:
         risk = row['risks'] or (['체결 수급 미확인'] if row['missing']['trade_flow'] else [])
