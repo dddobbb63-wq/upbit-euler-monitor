@@ -27,7 +27,7 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_cross_venue.py' -v
       - run: python -m unittest discover -s tests -p 'test_venue_lead.py' -v
   probe:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch'
     needs: regression
     runs-on: ubuntu-latest
     timeout-minutes: 12
