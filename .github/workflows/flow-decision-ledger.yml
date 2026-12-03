@@ -1,0 +1,55 @@
+name: Fixed-version buy-flow decision ledger
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/flow-decision-ledger.yml'
+      - 'research/flow_ledger.py'
+      - 'research/test_flow_ledger.py'
+  schedule:
+    - cron: '43 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: flow-ledger-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'default' }}
+  cancel-in-progress: false
+jobs:
+  freeze:
+    if: >-
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'review/upbit-flow-ledger-20261203') ||
+      (github.event_name != 'pull_request' &&
+      github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      MODEL_REVISION: 1ceafbb48e176c94e74c54e8c6aa231ee84c6092
+      PYTHONPATH: ${{ github.workspace }}/model
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1ceafbb48e176c94e74c54e8c6aa231ee84c6092
+          path: model
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify model revision and ledger invariants
+        run: |
+          test "$(git -C model rev-parse HEAD)" = "$MODEL_REVISION"
+          python -m unittest discover -s research -p 'test_flow_ledger.py' -v
+      - name: Record both models before outcomes
+        if: github.run_attempt == 1
+        run: python research/flow_ledger.py capture --output frozen-flow
+      - name: Publish immutable research receipt
+        if: github.run_attempt == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: flow-decision-${{ github.run_id }}-1
+          path: frozen-flow/*.json
+          retention-days: 90
+          if-no-files-found: error
