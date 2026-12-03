@@ -68,6 +68,12 @@ def normalize(venue,rows,start,end,market):
 def fetch(venue,asset,start,end):
     if asset not in ASSETS:raise ValueError('Unmapped asset')
     market='KRW-'+asset if venue in ('upbit','bithumb') else asset+'USDT' if venue=='binance' else asset+'-USD'
+    return fetch_pair(venue,market,start,end)
+
+def fetch_pair(venue,market,start,end):
+    # Caller must supply an explicitly reviewed market identity.
+    if venue not in BASE or type(start) is not int or type(end) is not int or start%STEP or end%STEP or not 0<end-start<=200*STEP:
+        raise ValueError('Invalid bounded candle request')
     if venue in ('upbit','bithumb'):
         cutoff=(datetime.fromtimestamp(end,timezone(timedelta(hours=9))).strftime('%Y-%m-%dT%H:%M:%S')
                 if venue=='bithumb' else iso(end))
