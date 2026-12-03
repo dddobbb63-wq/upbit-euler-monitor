@@ -34,7 +34,7 @@ def covered(bars,ranges,step):
 def convert(b):
     return Bar(b.t,b.open,b.high,b.low,b.close,b.volume,b.value)
 
-def evaluate_market(raw,parents,labels,a,b):
+def evaluate_market(raw,parents,labels,a,b,trace=None):
     # Parent and child archive ranges are checked by the caller. Feature
     # reconciliation uses only closed 15m parents, not later hourly prices.
     children={t:convert(x) for t,x in raw.items()}
@@ -48,6 +48,7 @@ def evaluate_market(raw,parents,labels,a,b):
         f=features(seq,t) if all(x is not None for x in seq) else None
         counts['strict5_ready']+=int(f is not None)
         active={'strict5_all':flags(f)['compression']}
+        readiness={'strict5_all':f is not None}
         if t%PARENT==0:
             counts['common_grid']+=1
             subset={k:children[k] for k in range(t-N*PARENT,t,STEP) if k in children}
@@ -57,7 +58,11 @@ def evaluate_market(raw,parents,labels,a,b):
             counts['both_ready']+=int(nf is not None and f is not None)
             active['strict5_15m_grid']=active['strict5_all']
             active['native15']=candidate(nf)
+            readiness.update(strict5_15m_grid=f is not None,native15=nf is not None)
         for k,yes in active.items():
+            if trace is not None:
+                trace[k][t]=('unready' if not readiness[k] else 'condition_rejected' if not yes else
+                             'cooldown' if t<next_allowed[k] else 'selected')
             if not yes:continue
             counts[k+'_raw']+=1
             if t<next_allowed[k]:continue
