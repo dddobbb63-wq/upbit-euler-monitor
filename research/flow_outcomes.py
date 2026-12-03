@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from flow_ledger import earliest_cohorts, verified_remote_entries
 from flow_validation import validate_model
 from flow_cadence import compare_timing, summarize as summarize_cadence, LOOKBACK
+from flow_delay import minute_opens, replay_delay, summarize as summarize_delay, MAX_MINUTE_CALLS
 from surge.altcoin_prospective import assess
 from surge.cross_venue import fetch_pair, STEP
 from surge.flow_comparison import compare, MODE
@@ -42,10 +43,11 @@ class CandleBudget:
             raise
 
 
-def grade(entries, now, evaluator=assess, fetch=fetch_pair):
+def grade(entries, now, evaluator=assess, fetch=fetch_pair, fetch_minute=minute_opens):
     selected, duplicates = earliest_cohorts(entries)
     budget = CandleBudget(fetch)
-    rows, matched, timing = [], [], []
+    minute_budget = CandleBudget(fetch_minute,MAX_MINUTE_CALLS)
+    rows, matched, timing, delays = [], [], [], []
     daily = defaultdict(Counter)
     for entry in selected:
         m, r = entry['decision'], entry['receipt']
@@ -78,6 +80,19 @@ def grade(entries, now, evaluator=assess, fetch=fetch_pair):
             timing_rows={market:compare_timing(histories.get(market,{}),pub) for market in observed}
             timing.extend(timing_rows.values())
             record['cadence_replay']=timing_rows
+            delay_rows={}
+            for market in sorted({m for picks in ranks.values() for m in picks}):
+                bars=histories.get(market,{})
+                opens={}
+                if bars and budget.halted is None:
+                    try:
+                        opens=minute_budget('upbit',market,pub)
+                    except (OSError,ValueError,KeyError,TypeError):
+                        if minute_budget.halted is not None:
+                            budget.halted=minute_budget.halted
+                delay_rows[market]=replay_delay(opens,bars,pub)
+            delays.extend(delay_rows.values())
+            record['entry_delay_replay']=delay_rows
             if set(results) != set(observed):
                 raise ValueError('Candidate label set mismatch')
             record.update(grade_status='mature',outcomes=results)
@@ -96,7 +111,8 @@ def grade(entries, now, evaluator=assess, fetch=fetch_pair):
     return {'mode':'flow_outcomes_research_only','evaluated_at_utc':datetime.fromtimestamp(now,timezone.utc).isoformat(),
             'days_kst':dict(sorted(daily.items())), 'rows':rows, 'duplicate_receipts_ignored':duplicates,
             'comparison':paired,'model_validation':validate_model(matched,paired),
-            'cadence_replay':summarize_cadence(timing),'candle_requests':budget.calls,'venue_halted':budget.halted,
+            'cadence_replay':summarize_cadence(timing),'entry_delay_replay':summarize_delay(delays),
+            'minute_candle_requests':minute_budget.calls,'candle_requests':budget.calls,'venue_halted':budget.halted,
             'promotion_allowed':False}
 
 
@@ -110,11 +126,16 @@ def smoke():
     if o['status'] not in ('positive','negative'):
         raise RuntimeError('Historical API control unresolved: '+str(o))
     from surge.evaluation_core import next_open
-    study=compare_timing(fetch_pair('upbit','KRW-BTC',next_open(pub,STEP)-LOOKBACK-2*STEP,
-                                    int((pub+HORIZON)//STEP)*STEP),pub)
+    bars=fetch_pair('upbit','KRW-BTC',next_open(pub,STEP)-LOOKBACK-2*STEP,
+                    int((pub+HORIZON)//STEP)*STEP)
+    study=compare_timing(bars,pub)
     if study['event']=='unknown' or any(a['status']=='unknown' for a in study['arms'].values()):
         raise RuntimeError('Public cadence control is incomplete')
-    print('FLOW_OUTCOME_SMOKE '+json.dumps({'resolved':True,'cadences_resolved':3,'control_only':True}),flush=True)
+    replay=replay_delay(minute_opens('upbit','KRW-BTC',pub),bars,pub)
+    if any(a['status']=='unknown' for a in replay.values()):
+        raise RuntimeError('Public 1m delay control is incomplete')
+    print('FLOW_OUTCOME_SMOKE '+json.dumps({'resolved':True,'cadences_resolved':3,
+          'minute_delays_resolved':3,'control_only':True}),flush=True)
 
 
 def main():

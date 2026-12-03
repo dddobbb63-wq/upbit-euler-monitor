@@ -71,3 +71,20 @@ for all arms. The 60-minute arm is a timing control, not a copy of the
 production scoring strategy. Each analysis fetch expands the existing
 candle range without adding per-asset calls; no intraday jobs or real alerts
 are added. Replayed lead times are not guaranteed real alert lead times.
+
+### Entry delay and chase-rejection replay
+
+For each unique top pick from the two matched arms, use the first observed
+one-minute open strictly after release plus 1, 3 or 5 minutes. These are
+distinct, delayed entry price proxies; they do not use the five-minute entry
+rounding. A proxy 2% or more above the first post-release minute open is a
+chase skip. A missing minute open or common final five-minute close is unknown,
+not zero. Compare net returns at the same final close using the existing
+per-side fee/slippage assumptions. The paired policy metric assigns zero only
+to a deliberate chase skip, not to unknown execution. The report limits extra
+one-minute endpoint calls to 120 per daily run and halts on venue restriction.
+
+Historical minute quotes do not show order-book depth at these future entry
+times. This replay cannot assert the trade would have filled; the separate
+order-book screen still needs a prospective snapshot at the planned entry.
+No alerts or orders are emitted.
