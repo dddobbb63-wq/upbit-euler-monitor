@@ -88,3 +88,20 @@ Historical minute quotes do not show order-book depth at these future entry
 times. This replay cannot assert the trade would have filled; the separate
 order-book screen still needs a prospective snapshot at the planned entry.
 No alerts or orders are emitted.
+
+### Independent prospective displayed depth
+
+After the original decision artifact is uploaded, the same default-branch
+research run authenticates that exact artifact and takes at most four public
+order-book snapshots: a publication reference, then +1/+3/+5 minutes. One
+batched request covers the frozen picks. Apply the pinned paper screen from
+PR #92 to the displayed ask/bid depth, spread, modeled execution cost and
+price chase. A late or stale quote cannot replace the intended slot, and a
+missing reference remains unknown. A failed optional quote step does not
+invalidate the already recorded decision.
+
+The separate `flow-book-<run>-1` artifact includes raw quotes, slot timing,
+per-candidate reasons and the original decision artifact ID/digest. The
+published paper pass indicates only sufficient **displayed depth at that
+observation**, not a filled or fillable future order. This does not affect
+model scoring, production alerts or order execution.
