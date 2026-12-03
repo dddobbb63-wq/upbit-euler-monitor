@@ -1,0 +1,50 @@
+name: V10 frozen research reproducibility audit
+on:
+  pull_request:
+    paths:
+      - 'surge/research_audit.py'
+      - 'tests/test_research_audit.py'
+      - 'surge/integrated_shadow.py'
+      - 'surge/onchain_erc20.py'
+      - '.github/workflows/research-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: research-audit
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_research_audit.py' -v
+      - run: python -m unittest discover -s tests -p 'test_integrated_shadow.py' -v
+      - run: python -m unittest discover -s tests -p 'test_onchain_erc20.py' -v
+  reproduce:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.research_audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v10-frozen-audit
+          path: research-audit-output/summary.json
+          retention-days: 90
