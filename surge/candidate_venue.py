@@ -8,7 +8,8 @@ from urllib.error import HTTPError
 import json
 import time
 from surge.marketwide_close import collect as collect_market,predict as predict_market
-from surge.altcoin_coverage import PROJECTS,discover,discover_binance,mapped,pair,RESTRICTED
+from surge.altcoin_coverage import discover,RESTRICTED
+from surge.candidate_identity import NAMES,VERSION,EVIDENCE,discover_binance,mapped,pair
 from surge.cross_venue import STEP,fetch_pair,iso
 from surge.integrated_shadow import market_observation,digest,timestamp,MAX_MARKET_AGE
 from surge.venue_volume import anomaly
@@ -31,7 +32,7 @@ def domestic_identity(source,m):
     a=m.removeprefix('KRW-')
     row=source['listing'].get(m,{})
     name=row.get('english_name')
-    return a in PROJECTS and isinstance(name,str) and name.strip().casefold() in PROJECTS[a]
+    return a in NAMES and isinstance(name,str) and name.strip().casefold() in NAMES[a]
 
 def targets(source,pred):
     selected=pool(pred)
@@ -123,7 +124,7 @@ def assemble(snapshot,now):
     def top(key):return [r['asset'] for r in sorted(common,key=lambda r:(-r[key],r['asset']))[:1]]
     status='stale' if now-t>MAX_MARKET_AGE else 'diagnostic' if pred['status']!='ready' else 'ready'
     ranking={'domestic_all':selected[:1],'domestic_common':top('domestic_score'),'overseas_common':top('fusion_score')}
-    return {'mode':MODE,'source_sha256':digest(snapshot),'cutoff':t,'generated_at':now,'status':status,
+    return {'mode':MODE,'identity_registry':VERSION,'identity_evidence':EVIDENCE,'source_sha256':digest(snapshot),'cutoff':t,'generated_at':now,'status':status,
             'rows':rows,'counts':dict(counts),'rankings':ranking,'competitive':len(common)>=2,
             'rank_changed':ranking['domestic_common']!=ranking['overseas_common'],
             'market_requests':source['logical_requests'],'external_requests':ext['calls'],
