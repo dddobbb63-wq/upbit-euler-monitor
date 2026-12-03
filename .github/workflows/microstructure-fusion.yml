@@ -1,0 +1,77 @@
+name: V10 matched microstructure prospective research
+on:
+  pull_request:
+    paths:
+      - 'surge/microstructure_fusion.py'
+      - 'tests/test_microstructure_fusion.py'
+      - '.github/workflows/microstructure-fusion.yml'
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Empty for capture, completed capture run ID for mature evaluation'
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: microstructure-fusion-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_microstructure*.py' -v
+  capture:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-7-1-microstructure-fusion') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'research/v10-7-1-microstructure-fusion' && inputs.source_run == '')
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.microstructure_fusion
+      - uses: actions/upload-artifact@v4
+        with:
+          name: micro-intent-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            micro-fusion-output/snapshot.json
+            micro-fusion-output/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  evaluate:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'research/v10-7-1-microstructure-fusion' && inputs.source_run != ''
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          python -m surge.microstructure_fusion --run-id "$SOURCE_RUN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: micro-outcomes-${{ github.run_id }}-${{ github.run_attempt }}
+          path: micro-fusion-output/outcomes.json
+          retention-days: 90
+          if-no-files-found: error
