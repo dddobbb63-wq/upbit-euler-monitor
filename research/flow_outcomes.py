@@ -10,6 +10,7 @@ from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
 from flow_ledger import earliest_cohorts, verified_remote_entries
+from flow_validation import validate_model
 from surge.altcoin_prospective import assess
 from surge.cross_venue import fetch_pair
 from surge.flow_comparison import compare, MODE
@@ -82,9 +83,10 @@ def grade(entries, now, evaluator=assess, fetch=fetch_pair):
                                 candidate_pool_size=len(observed),verified_pool=verified,rankings=ranks,
                                 outcomes={x:results[x] for x in verified}))
         rows.append(record)
+    paired=compare(matched)
     return {'mode':'flow_outcomes_research_only','evaluated_at_utc':datetime.fromtimestamp(now,timezone.utc).isoformat(),
             'days_kst':dict(sorted(daily.items())), 'rows':rows, 'duplicate_receipts_ignored':duplicates,
-            'comparison':compare(matched),'candle_requests':budget.calls,'venue_halted':budget.halted,
+            'comparison':paired,'model_validation':validate_model(matched,paired),'candle_requests':budget.calls,'venue_halted':budget.halted,
             'promotion_allowed':False}
 
 

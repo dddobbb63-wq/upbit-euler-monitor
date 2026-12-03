@@ -36,3 +36,20 @@ while the paired section compares only common verified candidates on the same
 receipt. Repeated daily reports overlap and must not be added together.
 The job uses an overall candle request cap and stops polling Upbit on venue
 restriction. Only research reports are published; no trade alerts.
+
+### Fixed model comparison interpretation
+
+The graded report now distinguishes insufficient comparison evidence from no
+robust observed improvement. Before putting a challenger into a separate paper
+holdout, require at least 30 fully labeled decisions on at least 10 UTC days
+where the picks differed, no unresolved changed pairs, and at least 95% label
+coverage in the verified common candidate pools. Both paired day-block
+uncertainty intervals must have positive lower bounds (precision and net
+return), average challenger simulated return must be positive, and known missed
+surges within verified pools cannot increase. Positive differences cannot hinge
+on one day; both deltas must stay positive when each changed day is removed.
+
+Those are research gates, not performance guarantees. Identical selections
+remain in the paired estimate as zero incremental effect but cannot satisfy
+the changed-sample gates. A rolling report is not an untouched confirmatory
+sample; even a favorable report never enables alerts or changes scoring.
