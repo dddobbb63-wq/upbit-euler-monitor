@@ -1,10 +1,12 @@
 """Immutable pre-outcome research receipts; no orders, alerts or score writes."""
 import argparse
+from datetime import datetime, timezone
 from collections import Counter
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlencode
 import re
 import time
 
@@ -69,7 +71,7 @@ def validate_local(entry):
     return manifest, receipt
 
 
-def summarize(entries):
+def earliest_cohorts(entries):
     cohorts = {}
     ids = {}
     for v in entries:
@@ -82,17 +84,23 @@ def summarize(entries):
             continue
         ids[aid] = identity
         prev = cohorts.get(t)
-        if prev is None or (r['published_at'],aid) < (prev[1]['published_at'],prev[1]['artifact_id']):
-            cohorts[t] = m,r
+        if prev is None or (r['published_at'],aid) < (prev['receipt']['published_at'],prev['receipt']['artifact_id']):
+            cohorts[t] = v
+    return [cohorts[t] for t in sorted(cohorts)],len(ids)-len(cohorts)
+
+
+def summarize(entries):
+    selected, duplicates = earliest_cohorts(entries)
+    cohorts = {v['decision']['cutoff']:(v['decision'],v['receipt']) for v in selected}
     counts = Counter(m['status'] for m,r in cohorts.values())
     days = {int(r['published_at']//86400) for m,r in cohorts.values() if m['status']=='different_picks'}
     return {'mode':'flow_ledger_index_research_only','unique_cutoffs':len(cohorts),'states':dict(counts),
             'distinct_changed_days':len(days),'kept_artifacts':[cohorts[t][1]['artifact_id'] for t in sorted(cohorts)],
-            'duplicate_receipts_ignored':len(ids)-len(cohorts),'promotion_allowed':False}
+            'duplicate_receipts_ignored':duplicates,'promotion_allowed':False}
 
 
 
-def verified_remote_index(repo, pages):
+def verified_remote_entries(repo, pages, not_before=None):
     """Use only scheduled/manual default-branch captures, not this PR's smoke runs."""
     repository = api(f'repos/{repo}')
     rid, branch = repository['id'], repository['default_branch']
@@ -100,8 +108,10 @@ def verified_remote_index(repo, pages):
         raise ValueError('Unsupported branch or page budget')
     entries, excluded = [], Counter()
     for page in range(1,pages+1):
-        runs = api(f'repos/{repo}/actions/workflows/flow-decision-ledger.yml/runs'
-                   f'?branch={branch}&status=success&per_page=50&page={page}')['workflow_runs']
+        query = dict(branch=branch,status='success',per_page=50,page=page)
+        if not_before is not None:
+            query['created'] = '>=' + datetime.fromtimestamp(not_before,timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        runs = api(f'repos/{repo}/actions/workflows/flow-decision-ledger.yml/runs?'+urlencode(query))['workflow_runs']
         for run in runs:
             if (run.get('repository',{}).get('id') != rid or run.get('head_repository',{}).get('id') != rid
                     or run.get('head_branch') != branch or run.get('event') not in ('schedule','workflow_dispatch')
@@ -124,10 +134,17 @@ def verified_remote_index(repo, pages):
             except ValueError:
                 excluded['invalid_or_stale_receipt'] += 1
                 continue
-            entries.append(entry)
+            if not_before is None or entry['receipt']['published_at'] >= not_before:
+                entries.append(entry)
         if len(runs)<50:
             break
-    return {**summarize(entries),'excluded':dict(excluded),'page_budget':pages}
+    return entries,dict(excluded)
+
+
+def verified_remote_index(repo, pages):
+    entries,excluded = verified_remote_entries(repo,pages)
+    return {**summarize(entries),'excluded':excluded,'page_budget':pages}
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
