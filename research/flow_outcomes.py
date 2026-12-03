@@ -11,8 +11,9 @@ from zoneinfo import ZoneInfo
 
 from flow_ledger import earliest_cohorts, verified_remote_entries
 from flow_validation import validate_model
+from flow_cadence import compare_timing, summarize as summarize_cadence, LOOKBACK
 from surge.altcoin_prospective import assess
-from surge.cross_venue import fetch_pair
+from surge.cross_venue import fetch_pair, STEP
 from surge.flow_comparison import compare, MODE
 from surge.second_leg_replay import HORIZON
 
@@ -44,7 +45,7 @@ class CandleBudget:
 def grade(entries, now, evaluator=assess, fetch=fetch_pair):
     selected, duplicates = earliest_cohorts(entries)
     budget = CandleBudget(fetch)
-    rows, matched = [], []
+    rows, matched, timing = [], [], []
     daily = defaultdict(Counter)
     for entry in selected:
         m, r = entry['decision'], entry['receipt']
@@ -68,7 +69,15 @@ def grade(entries, now, evaluator=assess, fetch=fetch_pair):
                         if x['reason'] != 'not_comparable_data_not_verified']
             ranks = {k:m['rankings'][k] for k in ('domestic_common','flow_common')}
             intent = {'rankings':{'frozen_candidates':observed}}
-            results = evaluator(intent,pub,now,fetch=budget,market_for=lambda x:x)['outcomes'] if observed else {}
+            histories={}
+            def history_fetch(venue,market,start,end):
+                bars=budget(venue,market,start-LOOKBACK-2*STEP,end)
+                histories[market]=bars
+                return bars
+            results = evaluator(intent,pub,now,fetch=history_fetch,market_for=lambda x:x)['outcomes'] if observed else {}
+            timing_rows={market:compare_timing(histories.get(market,{}),pub) for market in observed}
+            timing.extend(timing_rows.values())
+            record['cadence_replay']=timing_rows
             if set(results) != set(observed):
                 raise ValueError('Candidate label set mismatch')
             record.update(grade_status='mature',outcomes=results)
@@ -86,7 +95,8 @@ def grade(entries, now, evaluator=assess, fetch=fetch_pair):
     paired=compare(matched)
     return {'mode':'flow_outcomes_research_only','evaluated_at_utc':datetime.fromtimestamp(now,timezone.utc).isoformat(),
             'days_kst':dict(sorted(daily.items())), 'rows':rows, 'duplicate_receipts_ignored':duplicates,
-            'comparison':paired,'model_validation':validate_model(matched,paired),'candle_requests':budget.calls,'venue_halted':budget.halted,
+            'comparison':paired,'model_validation':validate_model(matched,paired),
+            'cadence_replay':summarize_cadence(timing),'candle_requests':budget.calls,'venue_halted':budget.halted,
             'promotion_allowed':False}
 
 
@@ -99,7 +109,12 @@ def smoke():
     o = r['outcomes']['KRW-BTC']
     if o['status'] not in ('positive','negative'):
         raise RuntimeError('Historical API control unresolved: '+str(o))
-    print('FLOW_OUTCOME_SMOKE '+json.dumps({'resolved':True,'control_only':True}),flush=True)
+    from surge.evaluation_core import next_open
+    study=compare_timing(fetch_pair('upbit','KRW-BTC',next_open(pub,STEP)-LOOKBACK-2*STEP,
+                                    int((pub+HORIZON)//STEP)*STEP),pub)
+    if study['event']=='unknown' or any(a['status']=='unknown' for a in study['arms'].values()):
+        raise RuntimeError('Public cadence control is incomplete')
+    print('FLOW_OUTCOME_SMOKE '+json.dumps({'resolved':True,'cadences_resolved':3,'control_only':True}),flush=True)
 
 
 def main():

@@ -53,3 +53,21 @@ Those are research gates, not performance guarantees. Identical selections
 remain in the paired estimate as zero incremental effect but cannot satisfy
 the changed-sample gates. A rolling report is not an untouched confirmatory
 sample; even a favorable report never enables alerts or changes scoring.
+
+### Replay 5-, 15-, and 60-minute checks
+
+Each matured receipt replays a fixed short-horizon trigger on its original
+candidate pool. For one hour after release, the identical rule samples
+completed 5-minute bars at 5-, 15- or 60-minute boundaries, all with an assumed
+60-second processing lag. Neither ranking nor the pool is refit. One common
+event is the first +5% price touch within four hours of the original release,
+relative to the first subsequent five-minute open. Signals inside the hit bar
+are timing-ambiguous because intrabar order is unavailable. Missing histories
+are not negatives.
+
+The report shows extra early warnings, extra false warnings and median lead
+gain where both cadences warned early, on opportunities with known results
+for all arms. The 60-minute arm is a timing control, not a copy of the
+production scoring strategy. Each analysis fetch expands the existing
+candle range without adding per-asset calls; no intraday jobs or real alerts
+are added. Replayed lead times are not guaranteed real alert lead times.
