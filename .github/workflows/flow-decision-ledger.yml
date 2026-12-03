@@ -5,11 +5,14 @@ on:
       - '.github/workflows/flow-decision-ledger.yml'
       - 'research/flow_ledger.py'
       - 'research/test_flow_ledger.py'
+      - 'research/flow_book.py'
+      - 'research/test_flow_book.py'
   schedule:
     - cron: '43 */6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: flow-ledger-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'default' }}
   cancel-in-progress: false
@@ -18,13 +21,14 @@ jobs:
     if: >-
       (github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'review/upbit-flow-ledger-20261203') ||
+      (github.head_ref == 'review/upbit-flow-ledger-20261203' || github.head_ref == 'review/upbit-delay-book-20261203')) ||
       (github.event_name != 'pull_request' &&
       github.ref_name == github.event.repository.default_branch)
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 22
     env:
       MODEL_REVISION: 1ceafbb48e176c94e74c54e8c6aa231ee84c6092
+      SCREEN_REVISION: 5803b8e208a02b62c2a308c02a47c40e5625355f
       PYTHONPATH: ${{ github.workspace }}/model
     steps:
       - uses: actions/checkout@v4
@@ -35,21 +39,51 @@ jobs:
           ref: 1ceafbb48e176c94e74c54e8c6aa231ee84c6092
           path: model
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5803b8e208a02b62c2a308c02a47c40e5625355f
+          path: execution-screen
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Verify model revision and ledger invariants
         run: |
           test "$(git -C model rev-parse HEAD)" = "$MODEL_REVISION"
-          python -m unittest discover -s research -p 'test_flow_ledger.py' -v
+          test "$(git -C execution-screen rev-parse HEAD)" = "$SCREEN_REVISION"
+          (cd model && python -m unittest discover -s "$GITHUB_WORKSPACE/research" -p 'test_flow*.py' -v)
+      - name: Verify live public order-book format
+        if: github.event_name == 'pull_request'
+        run: python research/flow_book.py --smoke --screen-file execution-screen/surge/execution_screen.py
       - name: Record both models before outcomes
         if: github.run_attempt == 1
         run: python research/flow_ledger.py capture --output frozen-flow
       - name: Publish immutable research receipt
+        id: intent
         if: github.run_attempt == 1
         uses: actions/upload-artifact@v4
         with:
           name: flow-decision-${{ github.run_id }}-1
           path: frozen-flow/*.json
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Record displayed depth at 1, 3 and 5 minutes
+        if: github.event_name != 'pull_request' && github.run_attempt == 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INTENT_ARTIFACT: ${{ steps.intent.outputs.artifact-id }}
+        run: |
+          [[ "$INTENT_ARTIFACT" =~ ^[0-9]+$ ]]
+          python research/flow_book.py --screen-file execution-screen/surge/execution_screen.py \
+            --artifact "$INTENT_ARTIFACT" --output frozen-book/book-report.json
+      - name: Retain independent delayed book evidence
+        if: github.event_name != 'pull_request' && github.run_attempt == 1 && hashFiles('frozen-book/book-report.json') != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: flow-book-${{ github.run_id }}-1
+          path: frozen-book/book-report.json
           retention-days: 90
           if-no-files-found: error
