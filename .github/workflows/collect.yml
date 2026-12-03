@@ -184,11 +184,9 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add output/surge_latest.json output/surge_all_scores.json output/surge_latest.md output/backtest_summary.json
-          if ! git diff --cached --quiet; then
-            git commit -m 'Update hourly Surge report'
-            git push
-            python -m surge.archive record --source git_push --reference "$(git rev-parse HEAD)"
+          published="$(python -m surge.report_publish surge --branch "$GITHUB_REF_NAME")"
+          if [ -n "$published" ]; then
+            python -m surge.archive record --source git_push --reference "$published"
           fi
       - name: Collect and score
         id: legacy
@@ -199,8 +197,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add output/latest.json output/latest.md output/all_scores.json
-          git diff --cached --quiet || (git commit -m 'Update hourly Upbit scan' && git push)
+          python -m surge.report_publish euler --branch "$GITHUB_REF_NAME"
       - name: Save raw snapshot and reports
         id: reports
         if: always()
