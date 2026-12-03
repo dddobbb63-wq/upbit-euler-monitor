@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'surge/candidate_venue.py'
+      - 'surge/candidate_identity.py'
       - 'tests/test_candidate_venue.py'
       - '.github/workflows/candidate-venue.yml'
   workflow_dispatch:
