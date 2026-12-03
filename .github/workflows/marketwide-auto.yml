@@ -1,0 +1,85 @@
+name: V10 automatic marketwide prospective research
+on:
+  workflow_run:
+    workflows: ["Upbit hourly scan"]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - 'surge/marketwide_auto.py'
+      - 'tests/test_marketwide_auto.py'
+      - '.github/workflows/marketwide-auto.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: marketwide-auto-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'production-research' }}
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_marketwide*.py' -v
+  capture:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == github.event.repository.default_branch && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && github.run_attempt == 1
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      captured: ${{ steps.guard.outputs.allowed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          [[ "$TRIGGER_RUN" =~ ^[0-9]+$ ]]
+          python -m surge.marketwide_auto guard --trigger "$TRIGGER_RUN"
+      - if: steps.guard.outputs.allowed == 'true'
+        run: python -m surge.marketwide_auto capture
+      - if: steps.guard.outputs.allowed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: marketwide-auto-intent-${{ github.run_id }}-1
+          path: |
+            marketwide-auto-output/snapshot.json
+            marketwide-auto-output/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  audit:
+    if: github.event_name == 'workflow_run' && needs.capture.outputs.captured == 'true'
+    needs: capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m surge.marketwide_auto audit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketwide-auto-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: marketwide-auto-output/summary.json
+          retention-days: 90
+          if-no-files-found: error
