@@ -1,0 +1,45 @@
+name: V10 microstructure diagnostic research
+on:
+  pull_request:
+    paths:
+      - 'surge/microstructure_research.py'
+      - 'tests/test_microstructure_research.py'
+      - '.github/workflows/microstructure-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: microstructure-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_microstructure_research.py' -v
+  probe:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-7-microstructure')
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.microstructure_research
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: microstructure-research
+          path: microstructure-output/snapshot.json
+          retention-days: 90
+          if-no-files-found: warn
