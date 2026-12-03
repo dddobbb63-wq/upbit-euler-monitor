@@ -52,4 +52,23 @@ class CandidateVenueTests(unittest.TestCase):
         source,pred=fixture()
         with patch('surge.candidate_venue.predict_market',return_value=pred):
             with self.assertRaises(ValueError):assemble({'market':source,'domestic_prediction':pred,'external':{'calls':MAX_EXTERNAL+1,'rows':{}}},T+60)
+    def test_reviewed_extension_does_not_mutate_frozen_cohort(self):
+        from surge.altcoin_coverage import PROJECTS
+        from surge.candidate_identity import NAMES,pair,mapped
+        self.assertNotIn('XPL',PROJECTS)
+        self.assertNotIn('PROM',PROJECTS)
+        self.assertEqual(NAMES['XPL'],('plasma',))
+        self.assertEqual(pair('PROM','binance'),'PROMUSDT')
+        self.assertEqual(mapped('XPL','coinbase',{}),'pair_not_listed')
+        self.assertEqual(mapped('XPL','coinbase',{'XPL-USD':{'status':True,'base':'XPL','quote':'USDC'}}),'pair_identity_mismatch')
+        self.assertEqual(mapped('PROM','bithumb',{'KRW-PROM':{'status':True,'name':'Other Prom','caution':None}}),'project_name_unconfirmed')
+        self.assertEqual(mapped('PROM','bithumb',{'KRW-PROM':{'status':True,'name':'Prom','caution':'CAUTION'}}),'market_caution')
+        self.assertEqual(mapped('XPL','binance',{'XPLUSDT':{'status':True,'base':'XPL','quote':'USDT'}}),'provisional_mapping')
+    def test_new_candidate_names(self):
+        source,pred=fixture()
+        source['listing']['KRW-XPL']={'english_name':'Plasma'}
+        pred['rows'][0]['asset']='KRW-XPL'
+        self.assertIn('KRW-XPL',targets(source,pred)[2])
+        source['listing']['KRW-XPL']['english_name']='Other Plasma'
+        self.assertNotIn('KRW-XPL',targets(source,pred)[2])
 if __name__=='__main__':unittest.main()
