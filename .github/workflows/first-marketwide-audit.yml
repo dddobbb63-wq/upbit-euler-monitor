@@ -1,0 +1,49 @@
+name: V10 first marketwide receipt audit
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/first-marketwide-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-5-marketwide-prospective')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4aca5f10d3fea0ab7c18f003fdfced1df9f85865
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          python - <<'PY'
+          import os,json,time
+          from surge.marketwide_close import restore,validate
+          from surge.altcoin_prospective import assess
+          from pathlib import Path
+          s,p,r=restore(os.environ['GITHUB_REPOSITORY'],47011089162)
+          if r['artifact_id']!=15673979173 or r['sha256']!='sha256:d870c61daacda8203cbefd4c4837028f9711fe9a130f0fe3665a2155824665de':
+              raise ValueError('Pinned receipt mismatch')
+          print('FIRST_INTENT '+json.dumps(p,allow_nan=False),flush=True)
+          root=Path('first-audit');root.mkdir()
+          (root/'intent.json').write_text(json.dumps(p,allow_nan=False))
+          pub=validate(s,p,r,time.time())
+          out=assess(p,pub,time.time(),market_for=lambda m:m)
+          out['receipt']=r
+          (root/'outcomes.json').write_text(json.dumps(out,allow_nan=False))
+          print('FIRST_OUTCOMES '+json.dumps(out,allow_nan=False),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-marketwide-audit
+          path: first-audit/
+          retention-days: 90

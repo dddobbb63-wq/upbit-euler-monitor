@@ -1,0 +1,78 @@
+name: V10 marketwide prospective close comparison
+on:
+  pull_request:
+    paths:
+      - 'surge/marketwide_close.py'
+      - 'tests/test_marketwide_close.py'
+      - '.github/workflows/marketwide-close.yml'
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Empty for capture, completed capture run ID for mature evaluation'
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: marketwide-close-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_marketwide_close.py' -v
+      - run: python -m unittest discover -s tests -p 'test_altcoin_prospective.py' -v
+  capture:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-5-marketwide-prospective') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'research/v10-5-marketwide-prospective' && inputs.source_run == '')
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.marketwide_close
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketwide-intent-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            marketwide-close-output/snapshot.json
+            marketwide-close-output/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  evaluate:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'research/v10-5-marketwide-prospective' && inputs.source_run != ''
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          python -m surge.marketwide_close --run-id "$SOURCE_RUN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketwide-outcomes-${{ github.run_id }}-${{ github.run_attempt }}
+          path: marketwide-close-output/outcomes.json
+          retention-days: 90
+          if-no-files-found: error

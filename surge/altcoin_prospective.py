@@ -57,7 +57,7 @@ def validate(snapshot,pred,receipt,now):
         raise ValueError('Stale or invalid prospective publication')
     return pub
 
-def assess(pred,pub,now,fetch=fetch_pair):
+def assess(pred,pub,now,fetch=fetch_pair,market_for=lambda a:pair(a,'upbit')):
     entry=next_open(pub,STEP);end=pub+HORIZON
     if now<end+60:raise ValueError('Prediction has not matured')
     stop=int(end//STEP)*STEP
@@ -66,7 +66,7 @@ def assess(pred,pub,now,fetch=fetch_pair):
         if halted:
             outcomes[a]={'status':'unknown','reason':'venue_halted'};continue
         try:
-            bars=domestic_bars(fetch('upbit',pair(a,'upbit'),entry,stop))
+            bars=domestic_bars(fetch('upbit',market_for(a),entry,stop))
             o=evaluate_path(bars,pub,entry,stop,STEP,TARGET,missing_policy='full_horizon')
             outcomes[a]={'status':'unknown','reason':'incomplete_path'} if o is None else {
                 'status':'positive' if o.hit else 'negative','entry':o.entry,'exit':o.exit,
