@@ -21,7 +21,8 @@ jobs:
     if: >-
       (github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.head_ref == 'review/upbit-flow-ledger-20261203' || github.head_ref == 'review/upbit-delay-book-20261203')) ||
+      (github.head_ref == 'review/upbit-flow-ledger-20261203' || github.head_ref == 'review/upbit-delay-book-20261203' ||
+       github.head_ref == 'review/upbit-flow-reliability-20261204')) ||
       (github.event_name != 'pull_request' &&
       github.ref_name == github.event.repository.default_branch)
     runs-on: ubuntu-latest
