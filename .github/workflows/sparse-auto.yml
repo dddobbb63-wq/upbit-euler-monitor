@@ -1,0 +1,97 @@
+name: Sparse collector-triggered fixed-model research
+on:
+  workflow_run:
+    workflows: ["Upbit hourly scan"]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - 'research/sparse_auto.py'
+      - 'research/test_sparse_auto.py'
+      - '.github/workflows/sparse-auto.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparse-auto-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main-research' }}
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_sparse_event_replay research.test_sparse_label_audit research.test_sparse_selectivity research.test_sparse_cooldown research.test_sparse_forward research.test_sparse_receipts research.test_sparse_auto -v
+      - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -c 'import os,time; from research.sparse_receipts import load,PINS; r=load(os.environ["GITHUB_REPOSITORY"],PINS[0],time.time()); print("SPARSE_AUTO_PIN",r["receipt"],r["prediction"]["rankings"])'
+  capture:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == github.event.repository.default_branch && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && github.run_attempt == 1
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      allowed: ${{ steps.guard.outputs.allowed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          [[ "$TRIGGER_RUN" =~ ^[0-9]+$ ]]
+          python -m research.sparse_auto guard --trigger "$TRIGGER_RUN"
+      - if: steps.guard.outputs.allowed == 'true'
+        env:
+          SLOT: ${{ steps.guard.outputs.slot }}
+        run: |
+          [[ "$SLOT" =~ ^[0-9]+$ ]]
+          python -m research.sparse_auto capture --slot "$SLOT"
+      - if: steps.guard.outputs.allowed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sparse-auto-intent-${{ github.run_id }}-1
+          path: |
+            sparse-auto-output/snapshot.json
+            sparse-auto-output/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  audit:
+    if: github.event_name == 'workflow_run' && needs.capture.outputs.allowed == 'true'
+    needs: capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m research.sparse_auto audit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-auto-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: sparse-auto-output/summary.json
+          retention-days: 90
+          if-no-files-found: error
