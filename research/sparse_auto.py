@@ -15,7 +15,9 @@ from research.sparse_receipts import PINS,code_parity,load,unique,evaluate_one,a
 
 WORKFLOW='.github/workflows/sparse-auto.yml'
 FILE='sparse-auto.yml'
-LIMIT=24
+PAGE_SIZE=100
+MAX_PAGES=4
+ROLLING_DAYS=14
 HOUR=3600
 PERIOD=6*HOUR
 MODEL_HEAD=PINS[0]['head']
@@ -61,11 +63,20 @@ def capture(expected,now):
 def discover(repo,now):
     code_parity(MODEL_HEAD)
     rid,branch=context(repo);excluded=Counter();records=[]
-    query=urlencode({'branch':branch,'event':'workflow_run','status':'completed','per_page':LIMIT})
-    rs=api(f'repos/{repo}/actions/workflows/{FILE}/runs?{query}')['workflow_runs']
+    rs=[]
+    for page in range(1,MAX_PAGES+1):
+        query=urlencode({'branch':branch,'event':'workflow_run','status':'completed',
+                         'created':'>='+utc_iso(now-ROLLING_DAYS*86400),'per_page':PAGE_SIZE,'page':page})
+        batch=api(f'repos/{repo}/actions/workflows/{FILE}/runs?{query}')['workflow_runs']
+        rs.extend(batch)
+        if len(batch)<PAGE_SIZE:break
+    else:excluded['metadata_page_cap_reached']+=1
     for r in rs:
         if not trusted(r,rid,branch,WORKFLOW,('workflow_run',)) or r['conclusion']!='success':
             excluded['untrusted_or_failed']+=1;continue
+        created=utc(r['created_at']).timestamp();t=int(created//HOUR)*HOUR
+        if t%PERIOD or not 0<=created-t<=480:
+            excluded['outside_slot']+=1;continue
         try:
             code_parity(r['head_sha'])
             subprocess.run(['git','diff','--exit-code',r['head_sha'],'HEAD','--',*WRAPPER],check=True,capture_output=True)
@@ -81,7 +92,7 @@ def discover(repo,now):
         pub=utc(a['created_at']).timestamp()+1
         if not utc(jj[0]['started_at']).timestamp()<=pub<=utc(jj[0]['completed_at']).timestamp()+1:
             raise ValueError('Receipt outside capture job')
-        if p.get('cutoff',-1)%PERIOD or p.get('status')!='ready':
+        if p.get('cutoff')!=t or p.get('status')!='ready':
             excluded['not_ready_or_wrong_slot']+=1;continue
         try:validate(s,p,pub,now)
         except (ValueError,KeyError,TypeError):excluded['invalid_receipt']+=1;continue
@@ -101,8 +112,8 @@ def audit(repo,now):
             'limitations':['Existing successful collector trigger only, no new cron; slots may be missed.',
               'At most one attempted capture per eligible UTC six-hour slot; earlier skipped run may block later run.',
               'Fixed model dependency parity fails closed on changed surge tree; no silent model substitution.',
-              'Original pin plus latest 24 completed automatic runs, including skips; not a lifetime ledger.',
-              'Current capture excluded until completed; shared bounded grading client, unknown preserved.',
+              'Original pin plus rolling 14 days, at most 400 run metadata rows; older receipts remain archived.',
+              'Current capture excluded until completed; 65 shared grading requests, oldest first, budget gaps remain unknown. Not lifetime statistics.',
               'No actual fills, independence or live scoring claim.']}
 
 def main():
