@@ -1,0 +1,38 @@
+name: Sparse prospective receipt audit
+on:
+  pull_request:
+    paths:
+      - 'research/sparse_receipts.py'
+      - 'research/test_sparse_receipts.py'
+      - '.github/workflows/sparse-receipts.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparse-receipt-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_sparse_event_replay research.test_sparse_label_audit research.test_sparse_selectivity research.test_sparse_cooldown research.test_sparse_forward research.test_sparse_receipts -v
+      - run: python -m research.sparse_receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-receipt-audit
+          path: sparse-receipt-output/summary.json
+          retention-days: 90
+          if-no-files-found: error
