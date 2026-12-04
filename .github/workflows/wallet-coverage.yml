@@ -1,0 +1,38 @@
+name: Expanded wallet registry sensitivity diagnostic
+on:
+  pull_request:
+    paths:
+      - 'research/wallet_coverage.py'
+      - 'research/test_wallet_coverage.py'
+      - '.github/workflows/wallet-coverage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wallet-coverage
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-12-2-wallet-coverage')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_wallet_coverage research.test_wallet_spot_alignment research.test_coinbase_forward research.test_cross_oi_diagnostic research.test_aligned_coverage research.test_aligned_okx_history -v
+      - run: python -m unittest discover -s research -p 'test_sparse*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_onchain*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_wallet_boundary.py' -v
+      - run: python -m research.wallet_coverage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wallet-coverage-diagnostic
+          path: wallet-coverage-output/*.json
+          retention-days: 90
+          if-no-files-found: warn
