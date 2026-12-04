@@ -1,0 +1,71 @@
+name: Five-minute prospective paper pilot
+on:
+  pull_request:
+    paths:
+      - 'research/flow_paper_pilot.py'
+      - 'research/test_flow_paper_pilot.py'
+      - '.github/workflows/flow-paper-pilot.yml'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/flow-paper-pilot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: flow-paper-pilot-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
+  cancel-in-progress: false
+jobs:
+  pilot:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+       github.ref_name == github.event.repository.default_branch && github.run_attempt == 1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 262
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5803b8e208a02b62c2a308c02a47c40e5625355f
+          path: execution-screen
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test five-minute freezing, quote freshness, fees and depth
+        run: |
+          test "$(git -C execution-screen rev-parse HEAD)" = '5803b8e208a02b62c2a308c02a47c40e5625355f'
+          python -m unittest discover -s research -p 'test_flow_paper_pilot.py' -v
+      - name: Verify live public candles and books (not a scored prediction)
+        if: github.event_name == 'pull_request'
+        run: >
+          python research/flow_paper_pilot.py --smoke --output paper-pilot
+          --screen-file execution-screen/surge/execution_screen.py
+      - name: Freeze three five-minute observations and collect displayed-depth entries
+        if: github.event_name != 'pull_request'
+        run: >
+          python research/flow_paper_pilot.py --output paper-pilot
+          --screen-file execution-screen/surge/execution_screen.py
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('paper-pilot/**/decision.json') != ''
+        with:
+          name: flow-paper-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: paper-pilot/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Grade frozen entries from public 4-hour exit books
+        if: github.event_name != 'pull_request'
+        run: >
+          python research/flow_paper_pilot.py --grade-frozen paper-pilot --output paper-results
+          --screen-file execution-screen/surge/execution_screen.py
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: flow-paper-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: paper-results/
+          retention-days: 14
+          if-no-files-found: error
