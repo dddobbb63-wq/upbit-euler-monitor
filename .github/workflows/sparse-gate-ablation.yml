@@ -1,0 +1,36 @@
+name: Sparse shape-gate ablation research
+on:
+  pull_request:
+    paths:
+      - 'research/sparse_gate_ablation.py'
+      - 'research/test_sparse_gate_ablation.py'
+      - '.github/workflows/sparse-gate-ablation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparse-gate-ablation
+  cancel-in-progress: false
+jobs:
+  study:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s research -p 'test_sparse*.py' -v
+      - run: python -m research.sparse_gate_ablation
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-shape-gate-ablation
+          path: sparse-gate-output/summary.json
+          retention-days: 90
+          if-no-files-found: error
