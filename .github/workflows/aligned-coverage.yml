@@ -1,0 +1,36 @@
+name: Aligned sparse coverage diagnostic
+on:
+  pull_request:
+    paths:
+      - 'research/aligned_coverage.py'
+      - 'research/test_aligned_coverage.py'
+      - '.github/workflows/aligned-coverage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: aligned-coverage
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-11-1-aligned-coverage')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_aligned_coverage research.test_aligned_okx_history -v
+      - run: python -m unittest discover -s research -p 'test_sparse*.py' -v
+      - run: python -m research.aligned_coverage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aligned-coverage
+          path: aligned-coverage-output/*.json
+          retention-days: 90
+          if-no-files-found: warn
