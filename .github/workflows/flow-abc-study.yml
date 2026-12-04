@@ -1,0 +1,58 @@
+name: Five-minute matched A-B-C research
+on:
+  pull_request:
+    paths:
+      - 'research/flow_abc_study.py'
+      - 'research/test_flow_abc_study.py'
+      - '.github/workflows/flow-abc-study.yml'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/flow-abc-study.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: flow-abc-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
+  cancel-in-progress: false
+jobs:
+  study:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+       github.ref_name == github.event.repository.default_branch && github.run_attempt == 1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 275
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test comparable inputs, matched alert counts and outcome labels
+        run: python -m unittest discover -s research -p 'test_flow_abc_study.py' -v
+      - name: Verify three completed public trade bins against their candles
+        if: github.event_name == 'pull_request'
+        run: python research/flow_abc_study.py --smoke --output abc-evidence
+      - name: Freeze three prospective A-B-C cutoffs
+        if: github.event_name != 'pull_request'
+        run: python research/flow_abc_study.py --output abc-evidence
+      - uses: actions/upload-artifact@v4
+        id: freeze
+        with:
+          name: abc-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: abc-evidence/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Grade A-B-C after the four-hour outcome window
+        if: github.event_name != 'pull_request' && steps.freeze.outputs.artifact-id != ''
+        run: python research/flow_abc_study.py --grade abc-evidence --output abc-results/report.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: abc-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: abc-results/
+          retention-days: 14
+          if-no-files-found: error
