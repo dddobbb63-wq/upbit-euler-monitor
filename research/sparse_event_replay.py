@@ -66,7 +66,7 @@ def sparse_features(raw,parents,good,t):
        'close_location':(last.close-last.low)/(last.high-last.low) if last.high>last.low else .5}
     return 'sparse_ready',f
 
-def evaluate_market(raw,parents,good,labels,a,b):
+def evaluate_market(raw,parents,good,labels,a,b,trace=None):
     full_grid=range(a+2*HOUR,b-HORIZON-DELAY+1,STEP)
     grid=range(a+2*HOUR,b-HORIZON-DELAY+1,HOUR)
     counts=Counter();selected={k:[] for k in MODELS};out={k:[] for k in MODELS}
@@ -85,6 +85,7 @@ def evaluate_market(raw,parents,good,labels,a,b):
             if t<allowed[k]:continue
             allowed[k]=t+DELAY+HORIZON
             selected[k].append(t);out[k].append(label(labels,t+DELAY))
+    if trace is not None:trace.update(selected)
     return counts,out,event_grid(labels,full_grid,selected)
 
 def evaluate(archive,markets,start,end):
