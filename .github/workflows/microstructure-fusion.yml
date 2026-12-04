@@ -3,7 +3,9 @@ on:
   pull_request:
     paths:
       - 'surge/microstructure_fusion.py'
+      - 'surge/flow_comparison.py'
       - 'tests/test_microstructure_fusion.py'
+      - 'tests/test_microstructure_flow_comparison.py'
       - '.github/workflows/microstructure-fusion.yml'
   workflow_dispatch:
     inputs:
@@ -30,7 +32,7 @@ jobs:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_microstructure*.py' -v
   capture:
-    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-7-1-microstructure-fusion') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'research/v10-7-1-microstructure-fusion' && inputs.source_run == '')
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/v10-7-1-microstructure-fusion' || github.head_ref == 'review/upbit-paired-flow-20261203')) || (github.event_name == 'workflow_dispatch' && (github.ref_name == 'research/v10-7-1-microstructure-fusion' || github.ref_name == 'review/upbit-paired-flow-20261203') && inputs.source_run == '')
     needs: regression
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -52,7 +54,7 @@ jobs:
           retention-days: 90
           if-no-files-found: error
   evaluate:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'research/v10-7-1-microstructure-fusion' && inputs.source_run != ''
+    if: github.event_name == 'workflow_dispatch' && (github.ref_name == 'research/v10-7-1-microstructure-fusion' || github.ref_name == 'review/upbit-paired-flow-20261203') && inputs.source_run != ''
     needs: regression
     runs-on: ubuntu-latest
     timeout-minutes: 15
