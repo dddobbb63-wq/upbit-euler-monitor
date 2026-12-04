@@ -78,6 +78,22 @@ class BookTest(unittest.TestCase):
         self.assertEqual(getter.call_args_list[1].kwargs['markets'],MARKET)
         self.assertEqual(out['reference']['usable_observed_ms_by_market'],{k:start,MARKET:start+2000})
 
+    def test_response_completed_outside_slot_is_not_a_usable_book(self):
+        start=BASE*1000
+        now=[start]
+        def sleep(sec):
+            now[0]+=round(sec*1000)
+        def fetch(*a,**k):
+            if now[0]==start+60000:
+                now[0]+=10001
+            return [{'market':MARKET,'timestamp':now[0]}]
+        screen=SimpleNamespace(levels=lambda *a: ([(101,100)],[(99,100)]),
+            screen=lambda *a: {'market':a[0],'status':'paper_pass','reasons':[]})
+        out=collect_book(M,RECEIPT,screen,clock=lambda:now[0],sleep=sleep,getter=fetch)
+        self.assertEqual(out['slots']['1']['rows'][0]['reasons'],['missed_capture_window'])
+        self.assertEqual(out['slots']['1']['raw_books'],{})
+        self.assertEqual(out['slots']['3']['counts'],{'paper_pass':1})
+
     def test_max_budget_and_venue_restriction(self):
         def rejected(t):
             raise HTTPError('',429,'rate limit',None,None)
