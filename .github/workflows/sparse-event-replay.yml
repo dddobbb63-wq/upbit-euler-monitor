@@ -1,0 +1,36 @@
+name: Sparse observed-bar historical research
+on:
+  pull_request:
+    paths:
+      - 'research/sparse_event_replay.py'
+      - 'research/test_sparse_event_replay.py'
+      - '.github/workflows/sparse-event-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparse-observed-bar-research
+  cancel-in-progress: false
+jobs:
+  study:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_sparse_event_replay -v
+      - run: python -m research.sparse_event_replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-observed-bar-research
+          path: sparse-event-output/summary.json
+          retention-days: 90
+          if-no-files-found: error
