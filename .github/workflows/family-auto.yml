@@ -1,0 +1,74 @@
+name: Automatic prospective family evidence
+on:
+  schedule:
+    - cron: '37 0,6,12,18 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'research/family_auto.py'
+      - 'research/test_family_auto.py'
+      - '.github/workflows/family-auto.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: family-auto-${{ github.event_name == 'pull_request' && format('pr-{0}',github.event.number) || 'main' }}
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_family_auto research.test_family_comparison research.test_wallet_reaction research.test_wallet_coverage research.test_wallet_spot_alignment research.test_coinbase_forward research.test_cross_oi_diagnostic research.test_aligned_coverage research.test_aligned_okx_history -v
+      - run: python -m unittest discover -s research -p 'test_sparse*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_onchain*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_wallet_boundary.py' -v
+  capture:
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m research.family_auto capture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-auto-intent-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            family-auto-capture/snapshot.json
+            family-auto-capture/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  grade:
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    needs: [regression,capture]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m research.family_auto grade
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-auto-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: family-auto-grade/summary.json
+          retention-days: 90
+          if-no-files-found: error
