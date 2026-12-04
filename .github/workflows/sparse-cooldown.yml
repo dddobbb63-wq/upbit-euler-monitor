@@ -1,0 +1,36 @@
+name: Sparse causal reselection research
+on:
+  pull_request:
+    paths:
+      - 'research/sparse_cooldown.py'
+      - 'research/test_sparse_cooldown.py'
+      - '.github/workflows/sparse-cooldown.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparse-cooldown-research
+  cancel-in-progress: false
+jobs:
+  study:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_sparse_event_replay research.test_sparse_label_audit research.test_sparse_selectivity research.test_sparse_cooldown -v
+      - run: python -m research.sparse_cooldown
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-cooldown-research
+          path: sparse-cooldown-output/summary.json
+          retention-days: 90
+          if-no-files-found: error
