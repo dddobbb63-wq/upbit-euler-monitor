@@ -1,0 +1,96 @@
+name: Sparse signed-flow prospective comparison
+on:
+  pull_request:
+    paths:
+      - 'research/sparse_flow_forward.py'
+      - 'research/test_sparse_flow_forward.py'
+      - '.github/workflows/sparse-flow-forward.yml'
+  workflow_run:
+    workflows: ['Upbit hourly scan']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Successful prospective capture run ID for outcome grading'
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparse-flow-forward-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main-research' }}
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s research -p 'test_sparse*.py' -v
+  capture:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == github.event.repository.default_branch && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && github.run_attempt == 1 && github.event.workflow_run.run_attempt == 1
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          [[ "$TRIGGER_RUN" =~ ^[0-9]+$ ]]
+          python -m research.sparse_flow_forward guard --trigger "$TRIGGER_RUN"
+      - if: steps.guard.outputs.allowed == 'true'
+        env:
+          SLOT: ${{ steps.guard.outputs.slot }}
+        run: |
+          [[ "$SLOT" =~ ^[0-9]+$ ]]
+          python -m research.sparse_flow_forward capture --slot "$SLOT"
+      - if: steps.guard.outputs.allowed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sparse-flow-intent-${{ github.run_id }}-1
+          path: |
+            sparse-flow-forward-output/snapshot.json
+            sparse-flow-forward-output/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  grade:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          python -m research.sparse_flow_forward grade --run-id "$SOURCE_RUN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-flow-outcomes-${{ github.run_id }}-${{ github.run_attempt }}
+          path: sparse-flow-forward-output/outcomes.json
+          retention-days: 90
+          if-no-files-found: error
