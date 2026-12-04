@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 from subprocess import CalledProcessError
-from research.sparse_auto import slot,first_in_slot,capture,PERIOD,utc_iso
+from research.sparse_auto import slot,first_in_slot,capture,PERIOD,utc_iso,audit_bucket,audit_due
 
 T=PERIOD*100
 class SparseAutoTests(unittest.TestCase):
@@ -29,4 +29,25 @@ class SparseAutoTests(unittest.TestCase):
     def test_cutoff_must_not_move(self):
         with patch('research.sparse_auto.code_parity'),patch('research.sparse_auto.collect',return_value={}),patch('research.sparse_auto.predict',return_value={'cutoff':T+3600}):
             with self.assertRaises(ValueError):capture(T,T+120)
+    def test_audit_bucket_independent_of_capture_slot(self):
+        self.assertEqual(audit_bucket(T+3600),T)
+        self.assertIsNone(slot(T+3600))
+        self.assertEqual(audit_bucket(T+PERIOD),T+PERIOD)
+    def test_audit_can_run_outside_capture_slot(self):
+        rr=[{'id':9,'created_at':utc_iso(T+3600),'status':'in_progress'},
+            {'id':8,'created_at':utc_iso(T+120),'status':'completed'}]
+        with patch('research.sparse_auto.code_parity'),patch('research.sparse_auto.collector_guard',return_value=True),patch('research.sparse_auto.context',return_value=(1,'main')),patch('research.sparse_auto.trusted',return_value=True),patch('research.sparse_auto.api',return_value={'total_count':2,'workflow_runs':rr}),patch('research.sparse_auto.artifacts',return_value=[]) as aa,patch.dict('os.environ',{'GITHUB_RUN_ID':'9'}):
+            self.assertTrue(audit_due('owner/repo',1,T+3610))
+            aa.assert_called_once()
+    def test_audit_deduplicates_only_published_success(self):
+        rr=[{'id':9,'created_at':utc_iso(T+3600),'status':'in_progress'},
+            {'id':8,'created_at':utc_iso(T+120),'status':'completed'}]
+        with patch('research.sparse_auto.code_parity'),patch('research.sparse_auto.collector_guard',return_value=True),patch('research.sparse_auto.context',return_value=(1,'main')),patch('research.sparse_auto.trusted',return_value=True),patch('research.sparse_auto.api',return_value={'total_count':2,'workflow_runs':rr}),patch('research.sparse_auto.artifacts',return_value=[{'id':17}]),patch('research.sparse_auto.jobs',return_value=[{'name':'audit','conclusion':'success'}]) as jj,patch.dict('os.environ',{'GITHUB_RUN_ID':'9'}):
+            self.assertFalse(audit_due('owner/repo',1,T+3610))
+            jj.return_value=[{'name':'audit','conclusion':'failure'}]
+            self.assertTrue(audit_due('owner/repo',1,T+3610))
+    def test_untrusted_trigger_no_audit_discovery(self):
+        with patch('research.sparse_auto.code_parity'),patch('research.sparse_auto.collector_guard',return_value=False),patch('research.sparse_auto.api') as api:
+            self.assertFalse(audit_due('owner/repo',1,T+3610))
+            api.assert_not_called()
 if __name__=='__main__':unittest.main()
