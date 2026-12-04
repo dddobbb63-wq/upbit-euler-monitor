@@ -1,0 +1,100 @@
+name: Integrated family prospective comparison
+on:
+  pull_request:
+    paths:
+      - 'research/family_comparison.py'
+      - 'research/test_family_comparison.py'
+      - '.github/workflows/family-comparison.yml'
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Empty to capture; completed main capture run ID to grade'
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: family-comparison
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_family_comparison research.test_wallet_reaction research.test_wallet_coverage research.test_wallet_spot_alignment research.test_coinbase_forward research.test_cross_oi_diagnostic research.test_aligned_coverage research.test_aligned_okx_history -v
+      - run: python -m unittest discover -s research -p 'test_sparse*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_onchain*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_wallet_boundary.py' -v
+  diagnostic:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-13-family-comparison'
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m research.family_comparison
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-comparison-diagnostic
+          path: family-comparison-output/*.json
+          retention-days: 90
+          if-no-files-found: error
+  capture:
+    if: github.event_name == 'workflow_dispatch' && inputs.source_run == '' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m research.family_comparison
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-intent-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            family-comparison-output/snapshot.json
+            family-comparison-output/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  grade:
+    if: github.event_name == 'workflow_dispatch' && inputs.source_run != '' && github.ref_name == github.event.repository.default_branch
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          python -m research.family_comparison --run-id "$SOURCE_RUN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          path: family-comparison-output/outcomes.json
+          retention-days: 90
+          if-no-files-found: error
