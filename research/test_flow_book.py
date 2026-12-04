@@ -32,8 +32,67 @@ class BookTest(unittest.TestCase):
         self.assertFalse(out['live_alert_allowed'])
 
     def test_earlier_quote_cannot_substitute_for_target(self):
-        calls,out=self.fixture(lambda t:[{'market':MARKET,'timestamp':t if t<BASE*1000+60000 else t-1}])
+        calls,out=self.fixture(lambda t:[{'market':MARKET,'timestamp':t if t<BASE*1000+60000 else (BASE*1000+60000)-1}])
         self.assertEqual(out['slots']['1']['rows'][0]['reasons'],['quote_before_target'])
+
+    def test_retries_after_old_snapshot_at_publication_and_three_minutes(self):
+        start=BASE*1000
+        publication=start+1000
+        third=start+180000
+        def effect(t):
+            return [{'market':MARKET,'timestamp':t-3000 if t in (publication,third) else t}]
+        calls,out=self.fixture(effect)
+        self.assertEqual(calls,[publication,publication+2000,start+60000,third,third+2000,start+300000])
+        self.assertEqual(out['reference']['usable_observed_ms_by_market'][MARKET],publication+2000)
+        self.assertEqual(out['slots']['3']['counts'],{'paper_pass':1})
+        self.assertEqual(len(out['slots']['3']['attempts']),2)
+
+    def test_retries_are_bounded_and_missing_reference_does_not_get_backfilled(self):
+        start=BASE*1000
+        calls,out=self.fixture(lambda t:[{'market':MARKET,'timestamp':start-1 if t<start+60000 else t}])
+        self.assertEqual(len(calls),7)
+        self.assertEqual(out['reference']['mid_price_by_market'],{})
+        self.assertEqual(out['slots']['1']['rows'][0]['reasons'],['missing_publication_reference'])
+
+    def test_future_quote_is_never_accepted(self):
+        calls,out=self.fixture(lambda t:[{'market':MARKET,'timestamp':t+1}])
+        self.assertEqual(len(calls),16)
+        self.assertEqual(out['reference']['mid_price_by_market'],{})
+        self.assertEqual(out['slots']['1']['rows'][0]['reasons'],['quote_after_observation'])
+
+    def test_only_unresolved_markets_are_retried(self):
+        from unittest.mock import Mock
+        start=BASE*1000
+        t=[start]
+        def sleep(sec):
+            t[0]+=round(sec*1000)
+        def fetch(*a,markets,**k):
+            return [{'market':m,'timestamp':t[0]-(1 if m==MARKET and t[0]==start else 0)}
+                    for m in markets.split(',')]
+        k='KRW-B'
+        screen=SimpleNamespace(levels=lambda *a: ([(101,100)],[(99,100)]),
+            screen=lambda *a: {'market':a[0],'status':'paper_pass','reasons':[]})
+        getter=Mock(side_effect=fetch)
+        m=dict(M,rankings=dict(M['rankings'],domestic_all=[k]))
+        out=collect_book(m,RECEIPT,screen,clock=lambda:t[0],sleep=sleep,getter=getter)
+        self.assertEqual(getter.call_args_list[1].kwargs['markets'],MARKET)
+        self.assertEqual(out['reference']['usable_observed_ms_by_market'],{k:start,MARKET:start+2000})
+
+    def test_response_completed_outside_slot_is_not_a_usable_book(self):
+        start=BASE*1000
+        now=[start]
+        def sleep(sec):
+            now[0]+=round(sec*1000)
+        def fetch(*a,**k):
+            if now[0]==start+60000:
+                now[0]+=10001
+            return [{'market':MARKET,'timestamp':now[0]}]
+        screen=SimpleNamespace(levels=lambda *a: ([(101,100)],[(99,100)]),
+            screen=lambda *a: {'market':a[0],'status':'paper_pass','reasons':[]})
+        out=collect_book(M,RECEIPT,screen,clock=lambda:now[0],sleep=sleep,getter=fetch)
+        self.assertEqual(out['slots']['1']['rows'][0]['reasons'],['missed_capture_window'])
+        self.assertEqual(out['slots']['1']['raw_books'],{})
+        self.assertEqual(out['slots']['3']['counts'],{'paper_pass':1})
 
     def test_max_budget_and_venue_restriction(self):
         def rejected(t):

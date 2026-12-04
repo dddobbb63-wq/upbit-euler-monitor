@@ -18,6 +18,8 @@ SCREEN_REVISION='5803b8e208a02b62c2a308c02a47c40e5625355f'
 DELAYS=(1,3,5)
 REFERENCE_DEADLINE=35_000
 LATE_TOLERANCE=10_000
+POLL_MS=2_000
+MAX_SLOT_REQUESTS=4
 RESTRICTED={403,418,429,451}
 
 
@@ -45,67 +47,97 @@ def collect_book(m,receipt,screen,*,clock=lambda:time.time_ns()//1_000_000,sleep
 
     def sample(target,window):
         nonlocal halted,calls
-        start=clock()
-        if start<target:
-            sleep((target-start)/1000)
-        start=clock()
-        if halted is not None:
-            return {},'venue_halted',start
-        if not target<=start<=target+window:
-            return {},'missed_capture_window',start
-        try:
+        accepted, observed, reasons, books, attempts = {}, {}, {}, {}, []
+        remaining=list(markets)
+        for _ in range(MAX_SLOT_REQUESTS):
+            if halted is not None:
+                reasons.update(dict.fromkeys(remaining,'venue_halted'))
+                break
+            first=target if not attempts else attempts[-1]['received_ms']+POLL_MS
+            end=target+window
+            if first>end or clock()>end:
+                break
+            while clock()<first:
+                sleep((first-clock())/1000)
+            if not target<=clock()<=end:
+                break
             calls+=1
-            raw=getter('upbit','/orderbook',markets=','.join(markets),level='0',count=30)
-        except HTTPError as exc:
-            if exc.code in RESTRICTED:
-                halted=exc.code
-            return {},'http_'+str(exc.code),clock()
-        except (OSError,ValueError):
-            return {},'quote_fetch_failed',clock()
-        received=clock()
-        if received>target+window:
-            return {},'missed_capture_window',received
-        if (not isinstance(raw,list) or any(not isinstance(b,dict) or b.get('market') not in markets for b in raw)
-                or len({b['market'] for b in raw})!=len(raw)):
-            return {},'unexpected_book_response',received
-        return {b['market']:b for b in raw},None,received
+            try:
+                raw=getter('upbit','/orderbook',markets=','.join(remaining),level='0',count=30)
+            except HTTPError as exc:
+                if exc.code in RESTRICTED:
+                    halted=exc.code
+                reasons.update(dict.fromkeys(remaining,'http_'+str(exc.code)))
+                attempts.append({'received_ms':clock(),'error':'http_'+str(exc.code)})
+                break
+            except (OSError,ValueError):
+                reasons.update(dict.fromkeys(remaining,'quote_fetch_failed'))
+                attempts.append({'received_ms':clock(),'error':'quote_fetch_failed'})
+                break
+            received=clock()
+            if received>end:
+                attempts.append({'received_ms':received,'error':'missed_capture_window'})
+                reasons.update(dict.fromkeys(remaining,'missed_capture_window'))
+                break
+            if (not isinstance(raw,list) or any(not isinstance(b,dict) or b.get('market') not in remaining for b in raw)
+                    or len({b['market'] for b in raw})!=len(raw)):
+                attempts.append({'received_ms':received,'error':'unexpected_book_response'})
+                reasons.update(dict.fromkeys(remaining,'unexpected_book_response'))
+                break
+            snapshot={b['market']:b for b in raw}
+            books.update(snapshot)
+            attempts.append({'received_ms':received,'quote_at_ms':{m:q.get('timestamp') for m,q in snapshot.items()}})
+            for market in remaining:
+                quote=snapshot.get(market)
+                if quote is None:
+                    reasons[market]='missing_book'
+                    continue
+                stamp=quote.get('timestamp')
+                if type(stamp) is not int or stamp<target:
+                    reasons[market]='quote_before_target'
+                    continue
+                if stamp>received:
+                    reasons[market]='quote_after_observation'
+                    continue
+                try:
+                    a,b=screen.levels(quote,market,received)
+                except ValueError as exc:
+                    reasons[market]=str(exc)
+                    continue
+                accepted[market]=(a[0][0]+b[0][0])/2
+                observed[market]=received
+                reasons.pop(market,None)
+            remaining=[m for m in remaining if m not in accepted]
+            if not remaining:
+                break
+        for market in remaining:
+            reasons.setdefault(market,'missed_capture_window')
+        return {'target_ms':target,'observed_ms':attempts[-1]['received_ms'] if attempts else None,
+                'raw_books':books,'usable_observed_ms_by_market':observed,'unknown_reasons_by_market':reasons,
+                'attempts':attempts},accepted
 
     out={'mode':'prospective_displayed_book_only','source_decision_receipt':receipt,
          'decision_sha256':m['prediction_sha256'],'screen_revision':SCREEN_REVISION,
          'cutoff':m['cutoff'],'markets':markets,'slots':{},'live_alert_allowed':False,
-         'actual_fill_confirmed':False}
+         'actual_fill_confirmed':False,'sampling_revision':'bounded_post_target_retry_v1'}
     if not markets:
         return dict(out,status='no_frozen_selection',requests=0)
-    raw,error,t=sample(base,REFERENCE_DEADLINE)
-    references={}
-    for asset,quote in raw.items():
-        try:
-            a,b=screen.levels(quote,asset,t)
-            if quote['timestamp']>=base:
-                references[asset]=(a[0][0]+b[0][0])/2
-        except ValueError:
-            continue
-    out['reference']={'target_ms':base,'observed_ms':t,'error':error,
-                      'raw_books':raw,'mid_price_by_market':references}
+    ref,references=sample(base,REFERENCE_DEADLINE)
+    out['reference']=dict(ref,mid_price_by_market=references)
     for d in DELAYS:
-        target=base+d*60_000
-        books,error,t=sample(target,LATE_TOLERANCE)
+        slot,_=sample(base+d*60_000,LATE_TOLERANCE)
         rows=[]
         for market in markets:
-            quote=books.get(market)
-            reason=error
-            if reason is None and quote is None:
-                reason='missing_book'
-            elif reason is None and (type(quote.get('timestamp')) is not int or quote['timestamp']<target):
-                reason='quote_before_target'
-            elif reason is None and market not in references:
+            reason=slot['unknown_reasons_by_market'].get(market)
+            if reason is None and market not in references:
                 reason='missing_publication_reference'
             if reason is not None:
                 rows.append({'market':market,'status':'unknown','reasons':[reason]})
             else:
-                rows.append(screen.screen(market,quote,t,references[market]))
-        out['slots'][str(d)]={'target_ms':target,'observed_ms':t,'raw_books':books,'rows':rows,
-                             'counts':dict(Counter(r['status'] for r in rows))}
+                quote=slot['raw_books'][market]
+                observed=slot['usable_observed_ms_by_market'][market]
+                rows.append(screen.screen(market,quote,observed,references[market]))
+        out['slots'][str(d)]=dict(slot,rows=rows,counts=dict(Counter(r['status'] for r in rows)))
     return dict(out,status='sampled',requests=calls,venue_halted=halted)
 
 
@@ -154,7 +186,8 @@ def main():
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text(json.dumps(result,allow_nan=False),encoding='utf-8')
     print('FLOW_BOOK_RESULT '+json.dumps({'status':result['status'],'markets':len(result['markets']),
-          'requests':result['requests'],'slots':{k:v['counts'] for k,v in result['slots'].items()}}),flush=True)
+          'requests':result['requests'],'reference_valid':len(result.get('reference',{}).get('mid_price_by_market',{})),
+          'slots':{k:v['counts'] for k,v in result['slots'].items()}}),flush=True)
 
 
 if __name__=='__main__':
