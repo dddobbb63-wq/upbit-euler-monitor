@@ -1,0 +1,77 @@
+name: Sparse fixed-model prospective pilot
+on:
+  pull_request:
+    paths:
+      - 'research/sparse_forward.py'
+      - 'research/test_sparse_forward.py'
+      - '.github/workflows/sparse-forward.yml'
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Empty for capture; capture run ID for mature outcome grading'
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparse-forward-pilot
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_sparse_event_replay research.test_sparse_label_audit research.test_sparse_selectivity research.test_sparse_cooldown research.test_sparse_forward -v
+  capture:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-9-4-sparse-forward') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'research/v10-9-4-sparse-forward' && inputs.source_run == '')
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m research.sparse_forward
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-forward-intent-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            sparse-forward-output/snapshot.json
+            sparse-forward-output/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  grade:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'research/v10-9-4-sparse-forward' && inputs.source_run != ''
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          python -m research.sparse_forward --run-id "$SOURCE_RUN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-forward-outcomes-${{ github.run_id }}-${{ github.run_attempt }}
+          path: sparse-forward-output/outcomes.json
+          retention-days: 90
+          if-no-files-found: error
