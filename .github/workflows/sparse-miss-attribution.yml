@@ -1,0 +1,38 @@
+name: Sparse frozen-decision attribution
+on:
+  pull_request:
+    paths:
+      - 'research/sparse_miss_attribution.py'
+      - 'research/test_sparse_miss_attribution.py'
+      - '.github/workflows/sparse-miss-attribution.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparse-miss-attribution
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_sparse_event_replay research.test_sparse_label_audit research.test_sparse_selectivity research.test_sparse_cooldown research.test_sparse_forward research.test_sparse_receipts research.test_sparse_auto research.test_sparse_pool_audit research.test_sparse_miss_attribution -v
+      - run: python -m research.sparse_miss_attribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-frozen-decision-attribution
+          path: sparse-attribution-output/summary.json
+          retention-days: 90
+          if-no-files-found: error
