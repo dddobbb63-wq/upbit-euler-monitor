@@ -49,6 +49,33 @@ def guard(repo,trigger,now):
     if not first_in_slot(rows,int(os.environ['GITHUB_RUN_ID']),t,now):return None
     return t
 
+
+def audit_bucket(now):
+    return int(now//PERIOD)*PERIOD
+
+def audit_due(repo,trigger,now):
+    # Grade old receipts independently of fresh capture. Serialize via the
+    # workflow concurrency group; at most one published summary per 6h bucket.
+    try:code_parity(MODEL_HEAD)
+    except subprocess.CalledProcessError:return False
+    if not collector_guard(repo,trigger,now):return False
+    rid,branch=context(repo);current=int(os.environ['GITHUB_RUN_ID']);t=audit_bucket(now)
+    query=urlencode({'branch':branch,'event':'workflow_run','created':'>='+utc_iso(t),'per_page':100})
+    rs=api(f'repos/{repo}/actions/workflows/{FILE}/runs?{query}')
+    if rs['total_count']>100:return False
+    rr=[r for r in rs['workflow_runs'] if trusted(r,rid,branch,WORKFLOW,('workflow_run',))
+        and t<=utc(r['created_at']).timestamp()<=now]
+    if not any(r['id']==current for r in rr):return False
+    for r in rr:
+        if r['id']==current or r.get('status')!='completed':continue
+        # A skipped guard/job is not an audit. Only a retained summary from
+        # a successful original audit job suppresses another evaluation.
+        aa=artifacts(repo,r,f"sparse-auto-summary-{r['id']}-1",8*1024*1024)
+        if not aa:continue
+        jj=[j for j in jobs(repo,r,1) if j['name']=='audit' and j['conclusion']=='success']
+        if len(aa)==1 and len(jj)==1:return False
+    return True
+
 def utc_iso(t):
     from datetime import datetime,timezone
     return datetime.fromtimestamp(t,timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -110,6 +137,7 @@ def audit(repo,now):
             'excluded':excluded,'summary':aggregate(rows),'logical_market_requests':client.calls,
             'halted':client.halted,'promotion_allowed':False,
             'limitations':['Existing successful collector trigger only, no new cron; slots may be missed.',
+              'Audit runs independently of new capture, at most one retained successful summary per UTC six-hour bucket.' ,
               'At most one attempted capture per eligible UTC six-hour slot; earlier skipped run may block later run.',
               'Fixed model dependency parity fails closed on changed surge tree; no silent model substitution.',
               'Original pin plus rolling 14 days, at most 400 run metadata rows; older receipts remain archived.',
@@ -117,9 +145,14 @@ def audit(repo,now):
               'No actual fills, independence or live scoring claim.']}
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('mode',choices=('guard','capture','audit'))
+    parser=argparse.ArgumentParser();parser.add_argument('mode',choices=('guard','audit-guard','capture','audit'))
     parser.add_argument('--trigger',type=int);parser.add_argument('--slot',type=int);a=parser.parse_args()
     repo=os.environ['GITHUB_REPOSITORY']
+    if a.mode=='audit-guard':
+        if a.trigger is None:parser.error('Trigger required')
+        allowed=audit_due(repo,a.trigger,time.time())
+        with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('allowed='+str(allowed).lower()+'\n')
+        print('SPARSE_AUTO_AUDIT_GUARD '+json.dumps({'allowed':allowed}),flush=True);return
     if a.mode=='guard':
         if a.trigger is None:parser.error('Trigger required')
         t=guard(repo,a.trigger,time.time())
