@@ -1,0 +1,36 @@
+name: Sparse selection quality research
+on:
+  pull_request:
+    paths:
+      - 'research/sparse_selectivity.py'
+      - 'research/test_sparse_selectivity.py'
+      - '.github/workflows/sparse-selectivity.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparse-selectivity-research
+  cancel-in-progress: false
+jobs:
+  study:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_sparse_event_replay research.test_sparse_label_audit research.test_sparse_selectivity -v
+      - run: python -m research.sparse_selectivity
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-selectivity-research
+          path: sparse-selectivity-output/summary.json
+          retention-days: 90
+          if-no-files-found: error
