@@ -12,13 +12,14 @@ from research.full_universe_monitor import collect,derive,plan,VENUES,ERRORS,spa
 from research.universe_discovery import capture as inventory_capture,request
 from research.aligned_okx_history import Client as InventoryClient,data
 from research.identity_spot import mapping
-from research.universe_chain import registry,collect_eth,collect_samples
+from research.universe_chain import registry,collect_eth,collect_samples,collect_extra
+from research.universe_catalog import collect_catalog
 from research.wallet_reaction import reactions,HORIZONS
 from surge.cross_venue import STEP,normalize,fetch_pair
 from surge.integrated_shadow import digest
 from surge.evaluation_core import next_open
 
-MODE="full_universe_research_v2"
+MODE="full_universe_research_v3"
 MAX_GRADE=500
 def observation(a,v,s,t,now,req):
     try:
@@ -35,7 +36,7 @@ def positive(f):
 
 def predict(s,chain,now):
     r=derive(s,now);t=r["cutoff"];inv,ids,_=mapping(s["inventory"],s["currency"],now)
-    ledger=registry(r["rows"]);rows={}
+    ledger=registry(r["rows"],chain.get("catalog_candidates"));rows={}
     for a,x in r["rows"].items():
         p=plan(a,t,inv,ids[a]);f={v:observation(a,v,s,t,now,req) for v,req in p.items() if v!="okx"}
         domestic=positive(f.get("upbit"))
@@ -45,7 +46,7 @@ def predict(s,chain,now):
         signals={"bithumb":ext["bithumb"],"coinbase":ext["coinbase"],
                  "okx":None if oi is None else oi>=.05,"wallet":None}
         w=chain["rows"].get(a)
-        if w and w["status"]=="observed_provisional":
+        if w and w["status"]=="observed_provisional" and (w.get("window") or [t+1,t+1])[1]<=t:
             matches=[z for z in ledger[a]["candidates"] if z["network"]=="ethereum" and z["address"]==w["contract"] and z["source"]=="reviewed_registry" and z["status"]=="candidate"]
             if matches:
                 flows=w["tagged_flows"]["flows"]
@@ -65,13 +66,16 @@ def predict(s,chain,now):
             "coverage":r["states"],"chain_candidates":dict(Counter(c["network"] for x in ledger.values() for c in x["candidates"])),
             "chain_observed":sum(w["status"]=="observed_provisional" for w in chain["rows"].values()),
             "sampled_networks":{n:{"status":z["status"],"assets":len(z["assets"]),"calls":z["calls"]} for n,z in chain.get("sampled_networks",{}).items()},
+            "catalog_status":chain.get("catalog_summary",{}).get("status","not_collected"),
+            "catalog_states":chain.get("catalog_summary",{}).get("states",{}),
+            "extra_evm":{n:{"status":z["status"],"observed":sum(w["status"]=="observed_provisional" for w in z["rows"].values()),"calls":z["calls"]} for n,z in chain.get("extra_evm",{}).items()},
             "eligible":sum(x["eligible"] for x in rows.values()),"alerts":sum(x["research_alert"] for x in rows.values()),
             "rows":rows,"promotion_allowed":False}
 
 def metrics(p,outcomes):
-    if set(outcomes)!={a for a,r in p["rows"].items() if r["eligible"]}:raise ValueError("Outcome universe mismatch")
-    eligible=sorted(outcomes)
-    groups={"all":eligible,"domestic_signal":[a for a in eligible if p["rows"][a]["domestic"]],
+    if set(outcomes)!=set(p["rows"]):raise ValueError("Outcome universe mismatch")
+    eligible=sorted(a for a in outcomes if p["rows"][a]["eligible"])
+    groups={"all":eligible,"whole_universe":sorted(outcomes),"excluded_or_unscored":sorted(set(outcomes)-set(eligible)),"domestic_signal":[a for a in eligible if p["rows"][a]["domestic"]],
             "combined_alert":[a for a in eligible if p["rows"][a]["research_alert"]]}
     for f in ("bithumb","coinbase","okx","wallet"):
         groups[f+"_support"]=[a for a in eligible if p["rows"][a]["signals"][f] is not None]
@@ -85,8 +89,11 @@ def metrics(p,outcomes):
             n=len(assets);hits=sum(x["hit_5pct"] for x in obs);u=n-len(obs)
             return {"n":n,"hits":hits,"unknown":u,"hit_rate_bounds":[hits/n,(hits+u)/n] if n else None}
         result[h]={k:counts(v) for k,v in groups.items()}
-        alerts=set(groups["combined_alert"]);missed=[a for a in eligible if a not in alerts]
+        alerts=set(groups["combined_alert"]);missed=[a for a in outcomes if a not in alerts]
         result[h]["missed_or_unknown"]=counts(missed)
+        total_hits=result[h]["whole_universe"]["hits"];alert_hits=result[h]["combined_alert"]["hits"]
+        result[h]["observed_recall"]=alert_hits/total_hits if total_hits else None
+        result[h]["known_missed_hits"]=total_hits-alert_hits
         result[h]["false_positive_known"]=result[h]["combined_alert"]["n"]-result[h]["combined_alert"]["unknown"]-result[h]["combined_alert"]["hits"]
     return result
 
@@ -95,7 +102,6 @@ def grade(p,pub,now,fetch=fetch_pair,sleep=time.sleep):
     if now<end+60:raise ValueError("Outcome pending")
     outcomes={};calls=0;halt=None
     for a,r in sorted(p["rows"].items()):
-        if not r["eligible"]:continue
         b={}
         if halt is None and calls<MAX_GRADE:
             try:calls+=1;b=fetch("upbit","KRW-"+a,entry,end)
@@ -110,9 +116,13 @@ def grade(p,pub,now,fetch=fetch_pair,sleep=time.sleep):
 def main():
     root=Path("universe-research-output");root.mkdir(exist_ok=False)
     s=collect()
-    r=derive(s,time.time());ledger=registry(r["rows"])
-    raw,chain=collect_eth(ledger,r["cutoff"])
-    sample_raw,samples=collect_samples(ledger)
+    r=derive(s,time.time());catalog,catalog_summary=collect_catalog(r["rows"]);ledger=registry(r["rows"],catalog)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        e=pool.submit(collect_eth,ledger,r["cutoff"]);x=pool.submit(collect_extra,ledger,r["cutoff"]);m=pool.submit(collect_samples,ledger)
+        raw,chain=e.result();extra_raw,extra=x.result();sample_raw,samples=m.result()
+    chain["catalog_candidates"]=catalog;chain["catalog_summary"]=catalog_summary
+    raw["extra_evm"]=extra_raw;chain["extra_evm"]=extra
     raw["sampled_networks"]=sample_raw;chain["sampled_networks"]=samples
     p=predict(s,chain,time.time())
     for n,x in (("snapshot",s),("chain_raw",raw),("chain_summary",chain),("prediction",p)):
