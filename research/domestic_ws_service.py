@@ -33,8 +33,8 @@ def is_transient(e):
 async def get_inventory():
     return inventory(await asyncio.to_thread(request_upbit,"upbit","/market/all",is_details="true"))
 
-async def capture_pair(state,t,now):
-    frozen=freeze(state,t,now)
+async def capture_pair(frozen):
+    t=frozen["cutoff"]
     rest=await asyncio.to_thread(collect)
     if rest.get("capture_status")!="collected" or rest["cutoff"]!=t:
         return {"status":"rest_unavailable_or_cutoff_mismatch","cutoff":t,"promotion_allowed":False},None,None
@@ -52,6 +52,7 @@ async def connected_loop(state,root,smoke=False):
                                   max_size=MAX_BYTES,max_queue=64) as ws:
         await ws.send(json.dumps(subscription(state.bars)))
         state.begin(time.time())
+        atomic_json(root/"health.json",{"status":"connected","generated_at":time.time(),"promotion_allowed":False})
         last_save=0;last_refresh=time.monotonic();last_cutoff=None;pending=None
         try:
             while True:
@@ -67,7 +68,7 @@ async def connected_loop(state,root,smoke=False):
                 due=t==target if smoke else t%RECONCILE_INTERVAL==0
                 if due and t!=last_cutoff and pending is None and now-t<=60:
                     last_cutoff=t
-                    pending=asyncio.create_task(capture_pair(state,t,now))
+                    pending=asyncio.create_task(capture_pair(freeze(state,t,now)))
                 if pending is not None and pending.done():
                     p,frozen,rest=pending.result();pending=None
                     atomic_json(root/"reconcile.json",p)
@@ -93,6 +94,7 @@ async def connected_loop(state,root,smoke=False):
                 except Exception:pass
             state.disconnect()
             atomic_json(root/"summary.json",state.snapshot(time.time()))
+            atomic_json(root/"health.json",{"status":"disconnected","generated_at":time.time(),"promotion_allowed":False})
 
 async def run(root,smoke=False):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
