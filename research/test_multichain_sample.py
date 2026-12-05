@@ -98,4 +98,56 @@ class MultichainSample(unittest.TestCase):
             with self.assertRaises(HTTPError):c.call({})
             with self.assertRaises(RuntimeError):c.call({})
         self.assertEqual(c.calls,1)
+
+    def test_sol_quality_partitions_sample(self):
+        import copy
+        cases=[tx([token(A,10)],[token(B,10)]),tx([],[]),tx(None,[]),tx([],[]),tx([token(A,1),token(A,2)],[]),tx([],[])]
+        cases[3]["meta"]["err"]={"InstructionError":[0,"Custom"]}
+        del cases[5]["meta"]["err"]
+        sample=sol_sample(cases[0])
+        for i,t in enumerate(cases):
+            t["transaction"]["signatures"]=[str(i+2)*88]
+        sample["blocks"][0]["block"]["transactions"]=cases
+        r=sol_derive(sample,T)
+        self.assertEqual(r["quality"],dict(failed=1,missing_metadata=2,invalid_metadata=1,complete=2))
+        self.assertEqual(r["complete_without_match"],1)
+        self.assertAlmostEqual(r["complete_sample_fraction"],2/6)
+        self.assertEqual(sum(r["quality"].values()),r["transactions"])
+    def test_sui_quality_partitions_sample(self):
+        import copy
+        s=sui_sample([change(SUI_TYPES["HAEDAL"],10)])
+        good=s["data"]["transactions"]["nodes"][0]
+        nodes=[copy.deepcopy(good) for _ in range(5)]
+        for i,t in enumerate(nodes):t["digest"]=str(i)
+        nodes[1]["effects"]["status"]="FAILURE"
+        nodes[2]["effects"]["balanceChanges"]["pageInfo"]["hasNextPage"]=True
+        nodes[3]["effects"]["balanceChanges"]["nodes"][0]["amount"]="invalid"
+        del nodes[4]["effects"]["balanceChanges"]["pageInfo"]["hasNextPage"]
+        s["data"]["transactions"]["nodes"]=nodes
+        r=sui_derive(s,T)
+        self.assertEqual(r["quality"],dict(failed=1,missing_metadata=1,truncated=1,invalid_metadata=1,complete=1))
+        self.assertEqual(r["complete_without_match"],{"SUI":1,"HAEDAL":0})
+        self.assertEqual(sum(r["quality"].values()),r["sampled_transactions"])
+    def test_sui_no_complete_sample_is_not_no_activity(self):
+        r=sui_derive(sui_sample([],True),T)
+        self.assertEqual(r["complete_sample_fraction"],0)
+        self.assertIsNone(r["complete_window"])
+        self.assertIsNone(r["exchange_netflow"])
+        self.assertFalse(r["promotion_allowed"])
+    def test_sol_empty_block_no_fraction(self):
+        s=sol_sample(tx([],[]))
+        s["blocks"][0]["block"]["transactions"]=[]
+        r=sol_derive(s,T)
+        self.assertIsNone(r["complete_sample_fraction"])
+        self.assertEqual(r["complete_without_match"],0)
+    def test_sol_boolean_version_rejected(self):
+        t=tx([],[]);t["version"]=True
+        with self.assertRaises(ValueError):sol_changes(t)
+    def test_sui_malformed_page_distinct_from_truncation(self):
+        s=sui_sample([])
+        s["data"]["transactions"]["nodes"][0]["effects"]["balanceChanges"]["pageInfo"]["hasNextPage"]=0
+        r=sui_derive(s,T)
+        self.assertEqual(r["quality"]["missing_metadata"],1)
+        self.assertEqual(r["quality"]["truncated"],0)
+
 if __name__=="__main__":unittest.main()
