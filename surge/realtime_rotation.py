@@ -20,6 +20,7 @@ from surge.venue_volume import anomaly,domestic_bars
 from surge.integrated_shadow import digest
 from surge.evaluation_core import next_open,evaluate_path
 from surge.shadow_auto_eval import api,artifacts,download,members
+from surge.realtime_external_signed import signed_metrics,fetch_raw
 
 MODE='rotating_joint_intent_v1'
 WORKFLOW='.github/workflows/realtime-rotation.yml'
@@ -43,7 +44,7 @@ def atomic(path,obj):
     temp.write_text(json.dumps(obj,allow_nan=False),encoding='utf-8')
     temp.replace(path)
 
-def external(selected,cutoff,fetcher=fetch,clock=time.time):
+def external(selected,cutoff,fetcher=fetch,clock=time.time,signed_fetch=fetch_raw):
     # Prior closed 5m bars, reviewed identity allowlist, unsigned volume only.
     out={};halt=set();calls=0;deadline=clock()+30
     for m in selected:
@@ -56,9 +57,13 @@ def external(selected,cutoff,fetcher=fetch,clock=time.time):
                 else:
                     calls+=1
                     try:
-                        bars=fetcher(v,a,cutoff-24*STEP,cutoff)
-                        received=clock()
-                        r={'status':'received','received_at':received,'bars':[asdict(bars[t]) for t in sorted(bars)]}
+                        if v=='binance':
+                            raw=signed_fetch(a,cutoff)
+                            r={'status':'received_signed','received_at':clock(),'raw':raw}
+                        else:
+                            bars=fetcher(v,a,cutoff-24*STEP,cutoff)
+                            received=clock()
+                            r={'status':'received','received_at':received,'bars':[asdict(bars[t]) for t in sorted(bars)]}
                     except HTTPError as e:
                         if e.code in RESTRICTED:halt.add(v)
                         r={'status':'http_error','http_status':e.code}
@@ -71,7 +76,10 @@ def external_flags(ext,m,now):
     cutoff=ext['cutoff'];result={}
     for v in VENUES:
         r=ext['rows'][m][v];flag=None
-        if r['status']=='received' and m[4:] in ASSETS and cutoff<=r['received_at']<=now and now-cutoff<=600:
+        if v=='binance' and r['status']=='received_signed' and m[4:] in ASSETS and cutoff<=r['received_at']<=now and now-cutoff<=600:
+            f=signed_metrics(r['raw'],m[4:],cutoff)
+            if f is not None:flag=f['research_flag']
+        elif v!='binance' and r['status']=='received' and m[4:] in ASSETS and cutoff<=r['received_at']<=now and now-cutoff<=600:
             bars={}
             for x in r['bars']:
                 b=Bar(**x)
@@ -88,6 +96,9 @@ def predict(snapshot,now):
         raise ValueError('Invalid source')
     if set(ext['rows'])!=set(p['selected']) or ext['cutoff']!=joint['closed_end_ms']//(STEP*1000)*STEP:
         raise ValueError('Mismatched external source')
+    if 'trade' in snapshot or 'checked' in snapshot or 'book' in snapshot:
+        if joint!=combine(snapshot['trade'],snapshot['checked'],snapshot['book'],joint['available_at_ms']):
+            raise ValueError('Joint reproduction mismatch')
     jr={r['market']:r for r in joint['rows']}
     if len(jr)!=len(joint['rows']) or set(jr)!=set(p['selected']) or joint['available_at_ms']/1000>now:
         raise ValueError('Mismatched local shard')
@@ -98,6 +109,8 @@ def predict(snapshot,now):
             rows[m]={'status':'not_sampled','flow':None,'joint':None,'external':None,'combined':None}
             continue
         r=jr[m];status=r['status']
+        if status not in ('stale_source','flow_unknown','flow_not_confirmed','flow_only_book_unknown','flow_only_book_not_confirmed','joint_research_watch'):
+            raise ValueError('Invalid joint status')
         flow=None if status in ('stale_source','flow_unknown') or not fresh else r['baseline_flow_watch']
         wall=None if r['wall_flag'] is None or flow is None else r['joint_research_watch']
         e=external_flags(ext,m,now)
@@ -134,7 +147,7 @@ def capture_cycle(root,slot,seconds):
         joint=combine(tr,checked,book,time.time_ns()//1_000_000)
     finally:tape.close()
     ext=external(p['selected'],joint['closed_end_ms']//(STEP*1000)*STEP)
-    snapshot={'plan':p,'joint':joint,'external':ext}
+    snapshot={'plan':p,'joint':joint,'external':ext,'trade':tr,'checked':checked,'book':book}
     pred=predict(snapshot,time.time())
     atomic(root/'snapshot.json',snapshot);atomic(root/'prediction.json',pred)
     atomic(root/'heartbeat.json',{'status':'completed','completed_at':time.time(),'plan':p,'counts':dict(Counter(r['status'] for r in pred['rows'].values()))})
@@ -144,6 +157,7 @@ def capture_cycle(root,slot,seconds):
 
 def metrics(pred,outcomes,pub):
     if set(pred['rows'])!=set(outcomes):raise ValueError('Incomplete outcome ledger')
+    if any(r['status'] not in ('positive','negative','unknown') for r in outcomes.values()):raise ValueError('Invalid outcome state')
     rows=pred['rows'];groups={}
     def measure(names):
         c=Counter(outcomes[m]['status'] for m in names);n=len(names);p=c['positive'];u=c['unknown'];neg=c['negative']
@@ -182,7 +196,7 @@ def grade(pred,pub,now,fetcher=fetch_pair):
             except (OSError,ValueError,KeyError,TypeError):o={'status':'unknown','reason':'collection_error'}
             time.sleep(.25)
         outcomes[m]=o
-    return {'entry':entry,'end':end,'publication':pub,'outcomes':outcomes,'metrics':metrics(pred,outcomes,pub)}
+    return {'entry':entry,'end':end,'publication':pub,'prediction_sha256':digest(pred),'outcomes':outcomes,'metrics':metrics(pred,outcomes,pub)}
 
 def restore(repo,run_id,now):
     rid=api(f'repos/{repo}')['id'];run=api(f'repos/{repo}/actions/runs/{run_id}')
@@ -195,7 +209,7 @@ def restore(repo,run_id,now):
     raw=members(z,{'snapshot.json':8*1024*1024,'prediction.json':2*1024*1024})
     s,p=[json.loads(raw[k]) for k in ('snapshot.json','prediction.json')]
     pub=utc(a['created_at']).timestamp()+1
-    if (p!=predict(s,p['generated_at']) or p['status']!='ready' or not p['cutoff']<=p['generated_at']<=pub<=now
+    if (not {'trade','checked','book'}<=set(s) or p!=predict(s,p['generated_at']) or p['status']!='ready' or not p['cutoff']<=p['generated_at']<=pub<=now
         or pub-p['cutoff']>MAX_PUBLICATION_AGE or pub<utc(run['run_started_at']).timestamp()):
         raise ValueError('Invalid frozen intent')
     return p,pub
@@ -208,10 +222,17 @@ def main():
         atomic(args.output/'grade.json',grade(p,pub,now));return
     if args.state is not None:
         if args.slot is not None:a.error('Use state or slot')
-        slot=json.loads(args.state.read_text())['next_slot'] if args.state.exists() else 0
-        root=args.output/f'{slot}-{time.time_ns()}'
-        capture_cycle(root,slot,args.seconds)
-        atomic(args.state,{'next_slot':slot+1,'last_completed_at':time.time(),'last_output':str(root)})
+        import fcntl
+        args.state.parent.mkdir(parents=True,exist_ok=True)
+        with args.state.with_suffix('.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            slot=json.loads(args.state.read_text())['next_slot'] if args.state.exists() else 0
+            root=args.output/f'{slot}-{time.time_ns()}'
+            try:capture_cycle(root,slot,args.seconds)
+            except Exception as exc:
+                atomic(root/'heartbeat.json',{'status':'failed','failed_at':time.time(),'reason':type(exc).__name__})
+                raise
+            atomic(args.state,{'next_slot':slot+1,'last_completed_at':time.time(),'last_output':str(root)})
     else:
         if args.slot is None:a.error('Specify slot')
         capture_cycle(args.output,args.slot,args.seconds)

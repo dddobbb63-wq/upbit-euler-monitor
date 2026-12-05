@@ -4,6 +4,10 @@ on:
     paths:
       - 'surge/realtime_rotation.py'
       - 'tests/test_realtime_rotation.py'
+      - 'surge/realtime_universe_smoke.py'
+      - 'surge/realtime_external_signed.py'
+      - 'surge/realtime_cohort.py'
+      - 'tests/test_realtime_hardening.py'
       - '.github/workflows/realtime-rotation.yml'
   workflow_dispatch:
     inputs:
@@ -33,6 +37,27 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_realtime_rotation.py' -v
+      - run: python -m unittest discover -s tests -p 'test_realtime_hardening.py' -v
+  universe-smoke:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install websockets==15.0.1
+      - run: python -m surge.realtime_universe_smoke --seconds 30 --output universe-smoke.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: universe-ws-smoke-${{ github.run_id }}
+          path: universe-smoke.json
+          if-no-files-found: warn
   capture:
     if: github.event_name == 'workflow_dispatch' && inputs.source_run == ''
     needs: regression
