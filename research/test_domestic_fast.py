@@ -130,4 +130,10 @@ class DomesticFast(unittest.TestCase):
     def test_call_count_tampering_rejected(self):
         s=fixture();s["calls"]=3
         with self.assertRaises(ValueError):predict(s,T+50)
+    def test_validation_aligns_without_stale_cutoff(self):
+        from research.domestic_fast import validation_delay,cutoff_at
+        self.assertEqual(validation_delay(T+20),0)
+        delay=validation_delay(T+200)
+        self.assertEqual(cutoff_at(T+200+delay),T+STEP)
+        self.assertEqual(validation_delay(T+200+delay),0)
 if __name__=="__main__":unittest.main()
