@@ -85,8 +85,12 @@ def load(repo,now):
     meta=api(f"repos/{repo}");rid=meta["id"];branch=meta["default_branch"]
     # A fixed six-hour slot, chosen without observing outcomes. At most 100 metadata rows.
     slot=int((now-max(HORIZONS)-600)//21600)-1
-    runs=api(f"repos/{repo}/actions/workflows/domestic-fast.yml/runs?status=success&per_page=100")["workflow_runs"]
     target=slot*21600+MATCH_OFFSET
+    from datetime import datetime,timezone
+    from urllib.parse import urlencode
+    def stamp(t):return datetime.fromtimestamp(t,timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    query=urlencode({"status":"success","per_page":100,"created":stamp(target-300)+".."+stamp(target+600)})
+    runs=api(f"repos/{repo}/actions/workflows/domestic-fast.yml/runs?"+query)["workflow_runs"]
     candidates=[];excluded=[]
     for r in runs:
         try:
@@ -110,7 +114,7 @@ def load(repo,now):
             raise ValueError("Invalid receipt")
         combined,combined_pub=load_combined(repo,rid,branch,p,now)
         return {"prediction":p,"pub":pub,"artifact_id":aid,"run_id":r["id"],"combined":combined,"combined_pub":combined_pub},excluded
-    except (OSError,RuntimeError)+ERRORS as e:
+    except (OSError,RuntimeError,subprocess.SubprocessError)+ERRORS as e:
         excluded.append({"run_id":r["id"],"reason":type(e).__name__});return None,excluded
 
 def load_combined(repo,rid,branch,p,now):
