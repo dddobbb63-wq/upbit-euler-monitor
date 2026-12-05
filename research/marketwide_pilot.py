@@ -16,7 +16,7 @@ from research.wallet_reaction import reactions,HORIZONS
 from surge.altcoin_coverage import PROJECTS,RESTRICTED
 
 FAMILIES=("coinbase","okx","wallet")
-MODE="marketwide_pilot_v1"
+MODE="marketwide_pilot_v2"
 MAX_GRADE_CALLS=50
 ERRORS=(ValueError,KeyError,TypeError,IndexError,AttributeError,OverflowError)
 
@@ -46,21 +46,20 @@ def predict(s,now):
             signals["okx"]=bool(-.01<=ret<=.02 and change>=.05)
         # Only independently reviewed project aliases may link an Ethereum observation.
         # Even then identity is provisional, not exchange contract equivalence.
-        name=next((x["english_name"] for x in s["spot"]["inventory"]["requests"]["upbit"]["raw"] if x["market"]=="KRW-"+a),None)
-        reviewed=isinstance(name,str) and name.strip().casefold() in PROJECTS.get(a,())
+        reviewed=a in r["chain_candidates"]
         if reviewed and a in chain["rows"]:
             signals["wallet"]=chain["rows"][a]["boundary_observed"]
         rows[a]={"eligible":spot["states"]["upbit"]=="ready","signals":signals,
-                 "states":spot["states"],"chain_candidate":reviewed and a in CONTRACTS}
+                 "states":spot["states"],"chain_candidate":reviewed}
     return {"mode":MODE,"cutoff":t,"generated_at":now,"source_sha256":digest(s),
             "status":r["status"],"rows":rows,"chain_status":chain["status"],
             "spot_counts":{"pool":r["name_match_pool"],"selected":len(r["selected"]),
                 "strict_matched":len(r["strict_matched"]),"oi_ready":len(r["oi_ready"]),
-                "strict_plus_oi":len(r["strict_plus_oi"]),"requests":r["requests"]},
+                "strict_plus_oi":len(r["strict_plus_oi"]),"requests":r["requests"],"chain_anchors":r["chain_candidates"]},
             "chain_counts":{"contracts":len(CONTRACTS),"observed":len(chain["rows"]),
                 "events":chain.get("events"),"calls":chain.get("calls"),"error":s["chain_error"]},
             "promotion_allowed":False,
-            "limitations":["Fifty rotating name-matched candidates, not the full market at once.",
+            "limitations":["Fifty name-matched candidates, including eligible chain anchors and rotating remainder.",
                 "Baseline is observed Upbit data; neither missing overseas nor missing chain counts as absent.",
                 "Wallet boundary presence and OI unsigned; no causal or trading inference.",
                 "Fixed thresholds, provisional identity, no calibrated weights."]}
