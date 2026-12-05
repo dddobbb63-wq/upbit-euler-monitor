@@ -91,4 +91,36 @@ class FullUniverse(unittest.TestCase):
     def test_chain_conflict(self):
         r=chain_status("LINK",{"name":"Chainlink"},{"status":"name_match_candidate","networks":[{"id":"ethereum","contract_address":"0x"+"1"*40}]})
         self.assertEqual(r["status"],"registry_conflict")
+
+    def test_sparse_separate_from_strict(self):
+        f=fixture()
+        # Remove a recent middle bucket and several baseline buckets, not endpoints.
+        raw=f["venues"]["upbit"]["LINK"]["raw"]
+        f["venues"]["upbit"]["LINK"]["raw"]=[b for i,b in enumerate(raw) if i not in (26,28,30,46)]
+        r=derive(f,T+30)
+        row=r["rows"]["LINK"]["venues"]["upbit"]
+        self.assertEqual(row["status"],"insufficient")
+        self.assertIsNone(row["features"])
+        self.assertEqual(row["sparse_features"]["recent_observed"],2)
+        self.assertEqual(row["sparse_features"]["relative_observed_volume"],1)
+        self.assertEqual(r["sparse_ready"]["upbit"],4)
+    def test_inventory_failure_diagnostic(self):
+        s=snapshot();s["requests"]["binance"]["status"]="unavailable"
+        r=derive(fixture(s),T+30)
+        self.assertEqual(r["inventory_errors"]["binance"],"unavailable")
+        self.assertEqual(r["identity_states"]["binance"]["unavailable"],4)
+    def test_shared_inventory_size_cap_and_passthrough(self):
+        from unittest.mock import patch
+        from research.full_universe_monitor import inventory_request
+        with patch("research.full_universe_monitor.request",return_value=["ok"]) as req:
+            self.assertEqual(inventory_request("upbit","/market/all",{}),["ok"])
+            req.assert_called_once_with("upbit","/market/all",{})
+        with patch("research.full_universe_monitor.urlopen") as url:
+            response=url.return_value.__enter__.return_value
+            response.read.return_value=b'{"symbols":[]}'
+            self.assertEqual(inventory_request("binance","/exchangeInfo",{}),{"symbols":[]})
+            response.read.assert_called_once_with(24*1024*1024+1)
+            response.read.return_value=b"x"*(24*1024*1024+1)
+            with self.assertRaises(ValueError):inventory_request("binance","/exchangeInfo",{})
+
 if __name__=="__main__":unittest.main()
