@@ -64,7 +64,7 @@ class DomesticFast(unittest.TestCase):
             calls.append(path)
             if path=="/market/all":return fixture()["inventory"]
             raise HTTPError("https://example.invalid",429,"limited",{},None)
-        s=collect(lambda:T+20,req,lambda _:None)
+        s=collect(lambda:T+20,req,lambda _:None,workers=1)
         self.assertEqual(s["calls"],2)
         self.assertEqual(s["halted"],429)
         self.assertEqual(len(s["records"]),3)
@@ -84,4 +84,50 @@ class DomesticFast(unittest.TestCase):
         p=predict(fixture(),T+50)
         out={a:{str(h):{"status":"unknown"} for h in HORIZONS} for a in p["rows"]}
         with self.assertRaises(ValueError):compare(p,out,{"cutoff":T-STEP,"rows":p["rows"]})
+
+    def test_late_start_zero_requests(self):
+        calls=[]
+        s=collect(lambda:T+MAX_LAG-5,lambda *a,**k:calls.append(a),lambda _:None)
+        self.assertEqual(s["capture_status"],"late_start")
+        self.assertEqual(calls,[])
+        self.assertEqual(predict(s,T+MAX_LAG-5)["status"],"late_start")
+        self.assertIsNone(predict(s,T+MAX_LAG-5)["markets"])
+    def test_inventory_failure_is_not_empty_market(self):
+        def req(*a,**k):raise HTTPError("https://example.invalid",429,"limit",{},None)
+        s=collect(lambda:T+20,req,lambda _:None)
+        self.assertEqual(s["calls"],1)
+        self.assertEqual(s["halted"],429)
+        self.assertEqual(predict(s,T+20)["status"],"inventory_unavailable")
+    def test_partial_is_not_ready(self):
+        s=fixture();s["records"]["USDT"]={"market":"KRW-USDT","status":"deadline"};s["calls"]=3
+        p=predict(s,T+50)
+        self.assertEqual(p["status"],"partial")
+        self.assertEqual(p["received_markets"],2)
+        self.assertAlmostEqual(p["coverage_fraction"],2/3)
+    def test_global_gate_rate_and_halt(self):
+        from research.domestic_fast import RequestGate,PACE
+        now=[T+20]
+        def sleep(n):now[0]+=n
+        g=RequestGate(T,lambda:now[0],sleep)
+        self.assertIsNone(g.acquire());first=now[0]
+        self.assertIsNone(g.acquire())
+        self.assertAlmostEqual(now[0]-first,PACE,places=5)
+        g.halt(429)
+        self.assertEqual(g.acquire(),"venue_halted")
+        self.assertEqual(g.calls,3)
+    def test_all_markets_parallel_capture(self):
+        import threading
+        raw=[domestic("X"+str(i),"Project "+str(i)) for i in range(304)]
+        calls=[];lock=threading.Lock()
+        def req(v,path,**params):
+            if path=="/market/all":return raw
+            with lock:calls.append(params["market"])
+            return []
+        s=collect(lambda:T+20,req,lambda _:None)
+        self.assertEqual(len(set(calls)),304)
+        self.assertEqual(s["calls"],305)
+        self.assertEqual(len(s["records"]),304)
+    def test_call_count_tampering_rejected(self):
+        s=fixture();s["calls"]=3
+        with self.assertRaises(ValueError):predict(s,T+50)
 if __name__=="__main__":unittest.main()
