@@ -1,0 +1,49 @@
+name: WS REST reconciliation research
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'research/domestic_ws*.py'
+      - 'research/test_domestic_ws*.py'
+      - '.github/workflows/domestic-ws-reconcile.yml'
+      - 'deploy/surge-ws-research.service'
+permissions:
+  contents: read
+concurrency:
+  group: ws-reconcile-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_domestic_ws_reconcile research.test_domestic_ws research.test_domestic_fast -v
+  reconcile:
+    needs: regression
+    if: (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-22-ws-reconcile')
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install websockets==15.0.1
+      - run: python -m research.domestic_ws_service --smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ws-reconcile-${{ github.run_id }}
+          path: ws-service-output/*.json
+          retention-days: 7
+          if-no-files-found: warn
