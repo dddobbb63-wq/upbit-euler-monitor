@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
-from research.marketwide_spot import batch,BATCH,SLOT,BudgetClient,MAX_CALLS
+from research.marketwide_spot import batch,BATCH,SLOT,BudgetClient,MAX_CALLS,select as select_spot,chain_candidates
 from research.expanded_chain import CONTRACTS,parse,derive,BLOCKS,CHUNK,query_plan,collect,ChainCollectionError,MAX_CALLS as CHAIN_MAX_CALLS
 from research.marketwide_pilot import comparison,grade,FAMILIES
 from research.marketwide_auto import trusted,select,aggregate,evaluate,BoundedFetch,WORKFLOW
@@ -25,6 +25,24 @@ class MarketwidePilot(unittest.TestCase):
         groups=[batch(pool,i*SLOT) for i in range(3)]
         self.assertEqual(set().union(*map(set,groups)),set(pool))
         self.assertTrue(all(len(set(g))==BATCH==50 for g in groups))
+    def test_anchor_reservation_and_rotation(self):
+        pool=sorted(["LINK","AAVE"]+["X"+str(i) for i in range(126)])
+        ids={a:{"name":a,"networks":[]} for a in pool}
+        ids["LINK"]["name"]="Chainlink"
+        groups=[select_spot(pool,ids,i*SLOT) for i in range(3)]
+        self.assertEqual(chain_candidates(pool,ids),["AAVE","LINK"])
+        self.assertTrue(all(len(set(g))==50 and g[:2]==["AAVE","LINK"] for g in groups))
+        self.assertEqual(set().union(*map(set,groups)),set(pool))
+    def test_anchor_contract_conflict(self):
+        ids={"LINK":{"name":"Chainlink","networks":[{"id":"ethereum","contract_address":"0x"+"1"*40}]},
+             "BAT":{"name":"Different project","networks":[]}}
+        self.assertEqual(chain_candidates(["BAT","LINK"],ids),[])
+        ids["LINK"]["networks"][0]["contract_address"]=CONTRACTS["LINK"]
+        self.assertEqual(chain_candidates(["BAT","LINK"],ids),["LINK"])
+    def test_anchor_missing_metadata_is_provisional(self):
+        ids={"LINK":{"name":"Chainlink","networks":[]}}
+        self.assertEqual(select_spot(["LINK"],ids,T),["LINK"])
+        self.assertEqual(select_spot([],{},T),[])
     def test_spot_budget(self):
         c=BudgetClient(lambda *a:[],lambda:T)
         with patch("research.marketwide_spot.time.sleep"):

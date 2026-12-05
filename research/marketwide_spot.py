@@ -10,6 +10,9 @@ from research.identity_spot import CURRENCY,mapping,plan as spot_plan
 from research.aligned_okx_history import data,oi_history,OI_PATH,RESTRICTED
 from surge.cross_venue import STEP,normalize,features
 from surge.integrated_shadow import digest
+from research.expanded_chain import CONTRACTS
+from surge.altcoin_coverage import PROJECTS
+from research.universe_discovery import english
 
 BATCH=50
 MAX_CALLS=1+3*BATCH
@@ -43,6 +46,26 @@ def batch(pool,t):
     start=(t//SLOT*BATCH)%len(pool)
     return (pool+pool)[start:start+BATCH]
 
+def chain_candidates(pool,ids):
+    out=[]
+    for a in sorted(set(pool)&set(CONTRACTS)):
+        r=ids[a]
+        if english(r.get("name")) not in PROJECTS.get(a,()):continue
+        eth={n["contract_address"].lower() for n in r.get("networks",[])
+             if n["id"].casefold() in ("ethereum","ethereum-mainnet","eth") and n.get("contract_address")}
+        if eth and eth!={CONTRACTS[a].lower()}:continue
+        out.append(a)
+    return out
+
+def select(pool,ids,t):
+    # Reserve independently reviewed chain candidates, not outcome-selected.
+    anchors=chain_candidates(pool,ids)
+    remaining=[a for a in pool if a not in anchors]
+    size=BATCH-len(anchors)
+    if len(remaining)<=size:return anchors+remaining
+    start=(t//SLOT*size)%len(remaining)
+    return anchors+(remaining+remaining)[start:start+size]
+
 def plan(a,t,inv):
     r=spot_plan(a,t)
     if inv["rows"][a]["venues"]["okx"]=="ticker_contract_candidate":
@@ -53,8 +76,8 @@ def capture():
     s=inventory_capture();t=s["cutoff"]
     c=BudgetClient(halted=s["halted"])
     meta=c.get(*CURRENCY,t)
-    inv,_,pool=mapping(s,meta,time.time())
-    selected=batch(pool,t)
+    inv,ids,pool=mapping(s,meta,time.time())
+    selected=select(pool,ids,t)
     # Interleave both spot feeds before derivatives, so a budget/deadline
     # cannot preferentially retain assets with an OI response.
     rows={a:{} for a in selected}
@@ -94,7 +117,7 @@ def coverage(a,b,t,hours=2):
 def derive(s,now):
     inv,ids,pool=mapping(s["inventory"],s["currency"],now);t=inv["cutoff"]
     if type(s["calls"]) is not int or not 0<=s["calls"]<=MAX_CALLS:raise ValueError("Invalid budget")
-    selected=batch(pool,t)
+    selected=select(pool,ids,t)
     if s["selected"]!=selected or set(s["rows"])!=set(selected):raise ValueError("Cohort mismatch")
     rows={}
     for a in selected:
@@ -124,11 +147,11 @@ def derive(s,now):
     return {"mode":"expanded_spot_oi_coverage_diagnostic","cutoff":t,"generated_at":now,
             "status":"ready" if now-t<=MAX_AGE else "stale","source_sha256":digest(s),
             "requests":s["calls"]+s["inventory"]["calls"],"halted":s["halted"],
-            "name_match_pool":len(pool),"selected":selected,"strict_matched":strict,"endpoint_only":endpoint,
+            "name_match_pool":len(pool),"chain_candidates":chain_candidates(pool,ids),"selected":selected,"strict_matched":strict,"endpoint_only":endpoint,
             "oi_ready":oi_ready,"strict_plus_oi":sorted(set(strict)&set(oi_ready)),
             "state_counts":{v:dict(Counter(r["states"].get(v,"not_requested") for r in rows.values())) for v in ("upbit","coinbase","okx")},
             "rows":rows,"promotion_allowed":False,
-            "limitations":["Fifty rotating candidates, not simultaneous whole-market coverage.",
+            "limitations":["Fifty candidates including fixed eligible chain anchors plus rotating remainder; not simultaneous whole-market coverage.",
                 "Upbit/Coinbase names and OKX instrument metadata are provisional identity evidence only.",
                 "Missing slots never filled; observed 15m group counts are not official complete 15m candles.",
                 "Endpoint-only data are diagnostic, not strict signals; OI is unsigned.",
