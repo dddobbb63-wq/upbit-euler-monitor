@@ -56,7 +56,8 @@ class UniversePipeline(unittest.TestCase):
         p=predict(fixture(),{"rows":{}},T+30)
         with self.assertRaises(ValueError):grade(p,T+31,T+32,lambda *a:{},lambda x:None)
         g=grade(p,T+31,T+20000,lambda *a:{},lambda x:None)
-        self.assertEqual(g["calls"],p["eligible"])
+        self.assertEqual(g["calls"],p["markets"])
+        self.assertEqual(g["metrics"]["900"]["whole_universe"]["unknown"],p["markets"])
         self.assertEqual(g["metrics"]["900"]["all"]["unknown"],p["eligible"])
         self.assertEqual(g["entry"],next_open(T+31,STEP))
     def test_receipt_selection_earliest_slot(self):
@@ -89,4 +90,84 @@ class UniversePipeline(unittest.TestCase):
         self.assertEqual(sampled_plan(ledger,"solana"),{"NEW":"2"*32})
         self.assertEqual(sampled_plan(ledger,"sui"),{"NEW":"0x3::example::COIN"})
 
+
+    def test_catalog_exact_unique_not_ticker_only(self):
+        from research.universe_catalog import match
+        rows={"NEW":{"name":"New Project"},"OTHER":{"name":"Wrong Name"}}
+        x="0x"+"1"*40
+        raw=[{"id":"new","symbol":"new","name":"New Project","platforms":{"base":x}},
+             {"id":"other","symbol":"other","name":"Other Name","platforms":{"ethereum":x}}]
+        r,status=match(rows,raw)
+        self.assertEqual(r,{"NEW":[("base",x)]})
+        self.assertEqual(status["per_asset"]["OTHER"],"no_exact_match")
+        raw.append(dict(raw[0],id="duplicate-name"))
+        r,status=match(rows,raw)
+        self.assertEqual(r,{})
+        self.assertEqual(status["per_asset"]["NEW"],"ambiguous")
+    def test_extra_network_plan_and_conflicts(self):
+        rows=derive(fixture(),T+30)["rows"]
+        x="0x"+"1"*40
+        r=registry(rows,{"NEW":[("base",x)]})
+        self.assertEqual(ethereum_plan(r,T,"base"),[("NEW",x)])
+        self.assertEqual(r["NEW"]["candidates"][0]["source"],"catalog_name_symbol_candidate")
+        self.assertFalse(r["NEW"]["identity_verified"])
+        r=registry(rows,{"NEW":[("base",x)],"LINK":[("base",x)]})
+        self.assertEqual(ethereum_plan(r,T,"base"),[])
+    def test_extra_chain_id_mismatch_and_no_cross_chain_labels(self):
+        class C:
+            calls=0
+            halted_status=None
+            def call(self,*args):self.calls+=1;return "0x1"
+        rows=derive(fixture(),T+30)["rows"]
+        r=registry(rows,{"NEW":[("base","0x"+"1"*40)]})
+        raw,out=collect_eth(r,T,C(),lambda:T+20,network="base")
+        self.assertEqual(raw["chain_id"],8453)
+        self.assertEqual(raw["labels"],{})
+        self.assertEqual(out["status"],"unavailable")
+    def test_public_tag_attribution_separate_from_ownership(self):
+        from research.universe_chain import research_labels,attribution
+        labels=research_labels();self.assertEqual(len(labels),10)
+        a="0xba826fec90cefdf6706858e5fbafcb27a290fbe0";b="0x"+"2"*40
+        events=[{"sender":a,"receiver":b,"amount_raw":"1","tx_hash":"tx"}]*2
+        r=attribution(events,labels)
+        self.assertEqual(r["transfer_transactions"],1)
+        self.assertEqual(r["boundary_transactions"],1)
+        self.assertEqual(r["tagged_fraction"],1)
+        self.assertIsNone(r["exchange_wide_netflow"])
+        self.assertIsNone(attribution(events,{})["tagged_fraction"])
+    def test_whole_universe_miss_audit_includes_ineligible(self):
+        from research.wallet_reaction import HORIZONS
+        p=predict(fixture(),{"rows":{}},T+30)
+        result={a:{str(h):{"status":"observed","hit_5pct":a=="UNI"} for h in HORIZONS} for a in p["rows"]}
+        m=metrics(p,result)["900"]
+        self.assertEqual(m["whole_universe"]["n"],4)
+        self.assertEqual(m["excluded_or_unscored"]["hits"],1)
+        self.assertEqual(m["known_missed_hits"],1)
+        self.assertEqual(m["observed_recall"],0)
+
+    def test_l2_equal_block_times_are_valid(self):
+        class C:
+            calls=0
+            halted_status=None
+            def call(self,method,params):
+                self.calls+=1
+                if method=="eth_chainId":return hex(8453)
+                if method=="eth_getBlockByNumber":
+                    n=100 if params[0]=="finalized" else int(params[0],16)
+                    return {"number":hex(n),"hash":"0x"+format(n,"064x"),
+                        "parentHash":"0x"+format(n-1,"064x"),"timestamp":hex(T-10)}
+                if method=="eth_call":return "0x"+format(18,"064x")
+                if method=="eth_getLogs":return []
+                raise AssertionError(method)
+        rows=derive(fixture(),T+30)["rows"]
+        r=registry(rows,{"NEW":[("base","0x"+"1"*40)]})
+        raw,out=collect_eth(r,T,C(),lambda:T+20,network="base")
+        self.assertEqual(out["rows"]["NEW"]["status"],"observed_provisional")
+        self.assertIsNone(out["rows"]["NEW"]["tagged_flows"])
+        self.assertEqual(len(raw["headers"]),20)
+    def test_catalog_cannot_override_known_ethereum_conflict(self):
+        rows=derive(fixture(),T+30)["rows"]
+        rows["LINK"]["chain"]["status"]="registry_conflict"
+        r=registry(rows,{"LINK":[("ethereum","0x"+"1"*40)]})
+        self.assertEqual(r["LINK"]["candidates"],[])
 if __name__=="__main__":unittest.main()
