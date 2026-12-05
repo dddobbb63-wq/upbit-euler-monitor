@@ -1,0 +1,87 @@
+name: Domestic signal ledger and stream audit
+on:
+  pull_request:
+    paths:
+      - 'research/domestic_signal_ledger.py'
+      - 'research/domestic_ws_parity.py'
+      - 'research/test_domestic_p01.py'
+      - '.github/workflows/domestic-signal-audit.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'research/domestic_signal_ledger.py'
+      - 'research/domestic_ws_parity.py'
+      - '.github/workflows/domestic-signal-audit.yml'
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      stream_parity:
+        description: 'Compare one live whole-universe closed 5m bucket against REST'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_domestic_p01 research.test_domestic_fast research.test_domestic_ws -v
+  ledger:
+    needs: regression
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: domestic-signal-ledger
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m research.domestic_signal_ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: domestic-signal-ledger-${{ github.run_id }}
+          path: domestic-signal-ledger/summary.json
+          if-no-files-found: error
+          retention-days: 30
+  parity:
+    needs: regression
+    if: github.ref_name == github.event.repository.default_branch && github.run_attempt == 1 && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.stream_parity))
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    concurrency:
+      group: domestic-ws-parity
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install websockets==15.0.1
+      - run: python -m research.domestic_ws_parity
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: domestic-ws-parity-${{ github.run_id }}
+          path: ws-parity-output/summary.json
+          if-no-files-found: error
+          retention-days: 14
