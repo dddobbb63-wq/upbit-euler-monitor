@@ -170,8 +170,9 @@ def metrics(pred,outcomes,pub):
         c=Counter(outcomes[m]['status'] for m in names);n=len(names);p=c['positive'];u=c['unknown'];neg=c['negative']
         return {'n':n,'positive':p,'negative':neg,'unknown':u,'coverage':(p+neg)/n if n else None,
                 'precision_bounds':[p/n,(p+u)/n] if n else None}
-    for k in ('flow','joint','combined'):
-        selected={m for m,r in rows.items() if r[k] is True}
+    lanes=('flow','joint','combined')+ (('signed_binance_joint',) if any('signed_binance_joint' in r for r in rows.values()) else ())
+    for k in lanes:
+        selected={m for m,r in rows.items() if r.get(k) is True}
         misses={m for m in rows if m not in selected}
         a=measure(selected);b=measure(misses)
         groups[k]={**a,'known_missed':b['positive'],'unselected_unknown':b['unknown'],
@@ -180,7 +181,9 @@ def metrics(pred,outcomes,pub):
             'hit_latency_seconds':[outcomes[m]['exit']-pub for m in sorted(selected) if outcomes[m]['status']=='positive']}
     support={m for m,r in rows.items() if r['flow'] is not None and r['joint'] is not None}
     support2={m for m in support if rows[m]['combined'] is not None}
-    return {'groups':groups,'common_support':len(support),'matched_flow':measure({m for m in support if rows[m]['flow']}),
+    signed={m for m in support if rows[m].get('signed_binance_joint') is not None}
+    return {'groups':groups,'signed_support':len(signed),'matched_joint_signed':measure({m for m in signed if rows[m]['joint']}),
+            'matched_signed_binance':measure({m for m in signed if rows[m]['signed_binance_joint']}),'common_support':len(support),'matched_flow':measure({m for m in support if rows[m]['flow']}),
             'matched_joint':measure({m for m in support if rows[m]['joint']}),
             'matched_external_support':len(support2),'matched_joint_external':measure({m for m in support2 if rows[m]['joint']}),
             'matched_combined':measure({m for m in support2 if rows[m]['combined']}),

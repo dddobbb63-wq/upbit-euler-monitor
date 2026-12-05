@@ -64,8 +64,19 @@ def verification_plan(trade,book,observations,limit,slot):
             if all(type(v) in (int,float) and math.isfinite(v) for v in (a,share,cvd)) and x.get('meets_research_value_floor') and a>0 and share>=.60 and cvd>0:
                 votes+=1;acc.append(min(a,100))
         return (-votes,-int(wall),-max(acc,default=0),-observations[m]['trade_events'],m)
-    candidates=sorted((m for m in names if m not in rotating),key=key)[:max(0,limit-reserve)]
-    return {'selected':candidates+rotating,'candidate_markets':candidates,'rotation_markets':rotating,
+    # Separate limited exploration lane for observed positive but sparse recent flow.
+    # Missing buckets are NOT assumed zero, and REST must confirm any signal.
+    def sparse_key(m):
+        x=rows[m].get('sparse_screen',{}).get('3',{})
+        share=x.get('buy_share');value=x.get('turnover_krw',0);cvd=x.get('cvd_krw',0)
+        eligible=(type(share) in (float,int) and share>=.60 and value>=3_000_000 and cvd>0
+                  and x.get('trade_count',0)>=10 and 0<x.get('observed_minutes',0)<3)
+        return (-int(eligible),-cvd if eligible else 0,m)
+    remaining=[m for m in names if m not in rotating]
+    available=max(0,limit-reserve);sparse_limit=available//4
+    sparse=[m for m in sorted(remaining,key=sparse_key) if sparse_key(m)[0]<0][:sparse_limit]
+    candidates=sorted((m for m in remaining if m not in sparse),key=key)[:available-len(sparse)]
+    return {'selected':candidates+sparse+rotating,'candidate_markets':candidates,'sparse_markets':sparse,'rotation_markets':rotating,
             'limit':limit,'slot':slot}
 
 def assemble(client,sink,book,limit,slot,clock=lambda:time.time_ns()//1000000):
@@ -107,6 +118,7 @@ def main():
              'termination':b['termination'],'unique_trades':sink.unique,'observations':result['coverage']['states'],
              'received_event_count':b['received_event_count'],'rejected_book_events':b['rejected_book_events'],
              'markets_with_rejected_books':sum(r['rejected_book_events']>0 for r in b['rows']),
+             'book_rejections_by_market':{r['market']:r['book_rejection_reasons'] for r in b['rows'] if r['rejected_book_events']},
              'observed_window_counts':{w:sum(r['windows'][w]['status']=='observed_unreconciled' for r in tr['rows']) if tr else 0 for w in ('1','3','5','15')},
              'rest_checked':sum(r['status']=='checked' for r in c['rows']) if c else 0,
              'matched_minutes':sum(r.get('counts',{}).get('aggregate_match',0) for r in c['rows']) if c else 0,

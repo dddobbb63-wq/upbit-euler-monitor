@@ -1,5 +1,6 @@
 """Bounded public order-book research; never infer cancellations or trade causality."""
 import argparse
+from collections import Counter
 import asyncio
 import json
 import math
@@ -143,7 +144,7 @@ class Tracker:
         self.previous={};self.pending={m:[] for m in markets};self.overflow=set()
         self.latest={};self.samples={m:0 for m in markets}
         self.last_pair={};self.last_seen={}
-        self.wall={};self.wall_streak={};self.rejected={m:0 for m in self.markets}
+        self.wall={};self.wall_streak={};self.rejected={m:0 for m in self.markets};self.reject_reasons={m:Counter() for m in self.markets}
 
     def invalidate(self,m):
         self.previous.pop(m,None);self.pending[m].clear();self.overflow.discard(m)
@@ -156,6 +157,9 @@ class Tracker:
             m=data.get('code') if isinstance(data,dict) else None
             if not isolate or not isinstance(m,str) or m not in self.markets or data.get('type')!='orderbook':raise
             self.invalidate(m);self.rejected[m]+=1
+            # Bounded fixed categories; do not preserve untrusted message text.
+            reason=str(exc) if str(exc) in ('Invalid book envelope','Invalid price or depth','Crossed or unordered book','Invalid book') else 'malformed_fields'
+            self.reject_reasons[m][reason]+=1
             return None
         return {'type':'book','book':b,'diagnostic':self.book(b)}
 
@@ -203,7 +207,7 @@ class Tracker:
                          'wall_research':self.wall.get(m) if fresh else None,
                          'book_event_at_ms':self.previous[m]['ts'] if fresh else None,
                          'book_received_at_ms':self.last_seen[m] if fresh else None,
-                         'rejected_book_events':self.rejected[m]})
+                         'rejected_book_events':self.rejected[m],'book_rejection_reasons':dict(self.reject_reasons[m])})
         return rows
 
 

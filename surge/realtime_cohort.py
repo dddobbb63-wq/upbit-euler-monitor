@@ -18,7 +18,7 @@ def aggregate(pairs):
     totals={}
     modes={x['prediction'].get('mode','legacy') for x in accepted}
     if len(modes)>1:raise ValueError('Mixed prediction policies')
-    for key in ('matched_flow','matched_joint','matched_joint_external','matched_combined'):
+    for key in ('matched_flow','matched_joint','matched_joint_external','matched_combined','matched_joint_signed','matched_signed_binance'):
         c={k:sum(x['grade']['metrics'][key][k] for x in accepted) for k in ('n','positive','negative','unknown')}
         n=c['n'];resolved=c['positive']+c['negative']
         totals[key]={**c,'coverage':resolved/n if n else None,'precision_bounds':[c['positive']/n,(c['positive']+c['unknown'])/n] if n else None}
@@ -28,7 +28,11 @@ def aggregate(pairs):
     advantage=bool(enough and joint['precision_bounds'][0]>base['precision_bounds'][1])
     universe=sum(len(x['prediction']['rows']) for x in accepted)
     known=sum(sum(r.get('flow') is not None for r in x['prediction']['rows'].values()) for x in accepted)
-    return {'universe_market_cohorts':universe,'known_flow_market_cohorts':known,
+    # Count hit and miss by explicit signal status; unknown is not a true negative.
+    misses={}
+    for x in accepted:
+        for reason in x['grade']['metrics']['miss_attribution'].values():misses[reason]=misses.get(reason,0)+1
+    return {'miss_attribution_counts':misses,'universe_market_cohorts':universe,'known_flow_market_cohorts':known,
             'flow_observation_fraction':known/universe if universe else None,'accepted':len(accepted),'overlap_excluded':excluded,'span_days':span,'totals':totals,
             'sample_gate_met':enough,'conservative_precision_advantage':advantage,
             'promotion_allowed':False,'limitations':['Input authentication is external to this pure aggregation.',

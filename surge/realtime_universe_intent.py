@@ -16,7 +16,7 @@ from surge.realtime_chain_context import fetch_context,context
 from surge.evaluation_core import next_open
 from surge.realtime_rotation import HORIZON
 
-MODE='whole_universe_joint_intent_v1'
+MODE='whole_universe_joint_intent_v2'
 WORKFLOW='.github/workflows/realtime-universe-joint.yml'
 LIMIT=32*1024*1024
 
