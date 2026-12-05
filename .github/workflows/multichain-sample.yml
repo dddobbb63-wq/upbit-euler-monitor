@@ -1,0 +1,38 @@
+name: Multichain balance sample diagnostic
+on:
+  pull_request:
+    paths:
+      - 'research/multichain_sample.py'
+      - 'research/test_multichain_sample.py'
+      - '.github/workflows/multichain-sample.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: multichain-sample
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-16-multichain')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_multichain_sample research.test_marketwide_pilot research.test_adaptive_coverage research.test_identity_spot research.test_universe_discovery research.test_family_auto research.test_family_comparison research.test_wallet_reaction research.test_wallet_coverage research.test_wallet_spot_alignment research.test_coinbase_forward research.test_cross_oi_diagnostic research.test_aligned_coverage research.test_aligned_okx_history -v
+      - run: python -m unittest discover -s research -p 'test_sparse*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_onchain*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_wallet_boundary.py' -v
+      - run: python -m research.multichain_sample
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multichain-sample-diagnostic
+          path: multichain-output/*.json
+          retention-days: 90
+          if-no-files-found: warn
