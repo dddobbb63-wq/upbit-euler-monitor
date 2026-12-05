@@ -75,7 +75,7 @@ def assemble(client,sink,book,limit,slot,clock=lambda:time.time_ns()//1000000):
     if book['termination']!='duration_limit' or sink.first is None:
         return {**result,'status':'incomplete_capture','trade':None,'checked':None,'book':book,'joint':None,
                 'rows':[{'market':m,'status':'capture_unverified','flow_flags':None,'wall_flag':None} for m in sorted(obs)]}
-    tr=report(sink.tape,sink.markets,sink.session,sink.first,sink.last,book['decision_at_ms'])
+    tr=report(sink.tape,sink.markets,sink.session,sink.first,sink.last,book['decision_at_ms'],widths=(1,3,5,15))
     select=verification_plan(tr,book,obs,limit,slot)
     checked=reconcile(client,sink.tape.db,tr,limit=limit,selection=select['selected'])
     joint=combine(tr,checked,book,clock())
@@ -107,7 +107,7 @@ def main():
              'termination':b['termination'],'unique_trades':sink.unique,'observations':result['coverage']['states'],
              'received_event_count':b['received_event_count'],'rejected_book_events':b['rejected_book_events'],
              'markets_with_rejected_books':sum(r['rejected_book_events']>0 for r in b['rows']),
-             'observed_window_counts':{w:sum(r['windows'][w]['status']=='observed_unreconciled' for r in tr['rows']) if tr else 0 for w in ('1','3','5')},
+             'observed_window_counts':{w:sum(r['windows'][w]['status']=='observed_unreconciled' for r in tr['rows']) if tr else 0 for w in ('1','3','5','15')},
              'rest_checked':sum(r['status']=='checked' for r in c['rows']) if c else 0,
              'matched_minutes':sum(r.get('counts',{}).get('aggregate_match',0) for r in c['rows']) if c else 0,
              'joint_counts':j['counts'] if j else {},'promotion_allowed':False}
