@@ -19,7 +19,7 @@ from surge.cross_venue import STEP,normalize,fetch_pair
 from surge.integrated_shadow import digest
 from surge.evaluation_core import next_open
 
-MODE="full_universe_research_v3"
+MODE="full_universe_research_v4"
 MAX_GRADE=500
 def observation(a,v,s,t,now,req):
     try:
@@ -68,7 +68,7 @@ def predict(s,chain,now):
             "sampled_networks":{n:{"status":z["status"],"assets":len(z["assets"]),"calls":z["calls"]} for n,z in chain.get("sampled_networks",{}).items()},
             "catalog_status":chain.get("catalog_summary",{}).get("status","not_collected"),
             "catalog_states":chain.get("catalog_summary",{}).get("states",{}),
-            "extra_evm":{n:{"status":z["status"],"observed":sum(w["status"]=="observed_provisional" for w in z["rows"].values()),"calls":z["calls"]} for n,z in chain.get("extra_evm",{}).items()},
+            "extra_evm":{n:{"status":z["status"],"observed":sum(w["status"]=="observed_provisional" for w in z["rows"].values()),"calls":z["calls"],"selected":len(z["rows"]),"halted":z.get("halted"),"rpc_error":z.get("rpc_error")} for n,z in chain.get("extra_evm",{}).items()},
             "eligible":sum(x["eligible"] for x in rows.values()),"alerts":sum(x["research_alert"] for x in rows.values()),
             "rows":rows,"promotion_allowed":False}
 
@@ -94,16 +94,21 @@ def metrics(p,outcomes):
         total_hits=result[h]["whole_universe"]["hits"];alert_hits=result[h]["combined_alert"]["hits"]
         result[h]["observed_recall"]=alert_hits/total_hits if total_hits else None
         result[h]["known_missed_hits"]=total_hits-alert_hits
+        alert_unknown=result[h]["combined_alert"]["unknown"]
+        other_unknown=result[h]["missed_or_unknown"]["unknown"]
+        result[h]["recall_bounds"]=[alert_hits/(total_hits+other_unknown) if total_hits+other_unknown else None,
+            (alert_hits+alert_unknown)/(total_hits+alert_unknown) if total_hits+alert_unknown else None]
         result[h]["false_positive_known"]=result[h]["combined_alert"]["n"]-result[h]["combined_alert"]["unknown"]-result[h]["combined_alert"]["hits"]
     return result
 
-def grade(p,pub,now,fetch=fetch_pair,sleep=time.sleep):
+def grade(p,pub,now,fetch=fetch_pair,sleep=time.sleep,max_calls=MAX_GRADE):
+    if type(max_calls) is not int or not 0<=max_calls<=MAX_GRADE:raise ValueError("Invalid grade budget")
     entry=next_open(pub,STEP);end=entry+max(HORIZONS)
     if now<end+60:raise ValueError("Outcome pending")
     outcomes={};calls=0;halt=None
     for a,r in sorted(p["rows"].items()):
         b={}
-        if halt is None and calls<MAX_GRADE:
+        if halt is None and calls<max_calls:
             try:calls+=1;b=fetch("upbit","KRW-"+a,entry,end)
             except HTTPError as e:
                 if e.code in (403,418,429,451):halt=e.code
