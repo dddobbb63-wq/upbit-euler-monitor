@@ -10,9 +10,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.request import Request,urlopen
+from urllib.parse import urlencode
+from statistics import median
+from math import isfinite
 from research.universe_discovery import capture as inventory_capture,request,english
 from research.identity_spot import CURRENCY,mapping
-from research.aligned_okx_history import data,oi_history,OI_PATH,RESTRICTED
+from research.aligned_okx_history import Client as InventoryClient,data,oi_history,OI_PATH,RESTRICTED
 from research.expanded_chain import CONTRACTS
 from surge.altcoin_coverage import PROJECTS
 from surge.cross_venue import STEP,iso,normalize,features
@@ -22,6 +26,31 @@ VENUES=("upbit","bithumb","coinbase","binance","okx")
 MAX_PER_VENUE=500
 MAX_LAG=900
 ERRORS=(ValueError,KeyError,TypeError,IndexError,AttributeError,OverflowError)
+
+def inventory_request(v,p,args):
+    # A full Binance listing may exceed the old 4 MiB generic cap.
+    if (v,p)!=("binance","/exchangeInfo"):return request(v,p,args)
+    url="https://data-api.binance.vision/api/v3/exchangeInfo?"+urlencode(args)
+    with urlopen(Request(url,headers={"User-Agent":"SurgeResearch/0.5","Accept":"application/json"}),timeout=20) as r:
+        raw=r.read(24*1024*1024+1)
+    if len(raw)>24*1024*1024:raise ValueError("Inventory exceeds cap")
+    return json.loads(raw)
+
+def sparse(bars,t):
+    recent=[bars[k] for k in sorted(bars) if t-3*STEP<=k<t]
+    base=[bars[k] for k in sorted(bars) if t-24*STEP<=k<t-3*STEP]
+    out={"recent_observed":len(recent),"baseline_observed":len(base),"return_15m":None,"relative_observed_volume":None}
+    # No imputation: only compare observed recent and baseline buckets.
+    # The last closed bucket must be observed; minimum 2/3 recent and 8/21 prior.
+    if len(recent)<2 or len(base)<8 or recent[-1].t!=t-STEP or recent[0].t!=t-3*STEP:return out
+    ref=median(b.v for b in base)
+    if ref<=0:return out
+    ret=recent[-1].c/recent[0].o-1;ratio=sum(b.v for b in recent)/len(recent)/ref
+    if isfinite(ret) and isfinite(ratio):out.update(return_15m=ret,relative_observed_volume=ratio)
+    return out
+
+def full_inventory():
+    return inventory_capture(InventoryClient(inventory_request))
 
 class Lane:
     def __init__(self,venue,t,request_fn=request,clock=time.time,sleep=time.sleep,halted=None):
@@ -70,7 +99,7 @@ def collection_order(assets,t):
     start=(t//1800*53)%len(a)
     return a[start:]+a[:start]
 
-def collect(inventory_fn=inventory_capture,lane_factory=Lane,clock=time.time):
+def collect(inventory_fn=full_inventory,lane_factory=Lane,clock=time.time):
     s=inventory_fn();t=s["cutoff"]
     lanes={v:lane_factory(v,t,halted=s["halted"].get(v)) for v in VENUES}
     meta=lanes["coinbase"].get(*CURRENCY)
@@ -124,7 +153,7 @@ def derive(s,now):
         ir=inv["rows"][a];i=ids[a];vr={}
         for v in VENUES:
             row={"status":"not_eligible","identity_status":missing(v,ir,i) if v!="upbit" else "local_listing",
-                 "features":None,"observed_bars":None}
+                 "features":None,"sparse_features":None,"observed_bars":None}
             if v in plans[a]:
                 r=s["venues"][v][a]
                 try:
@@ -137,17 +166,21 @@ def derive(s,now):
                         m="KRW-"+a if v in ("upbit","bithumb") else a+"USDT" if v=="binance" else a+"-USD"
                         bars=normalize(v,raw,t-48*STEP,t,m)
                         row["observed_bars"]=len(bars);row["features"]=features(bars,t)
+                        row["sparse_features"]=sparse(bars,t)
                         row["status"]="ready" if row["features"] is not None else "insufficient"
                 except ERRORS:row["status"]="invalid_observation"
             vr[v]=row
         rows[a]={"market":ir["market"],"name":ir["name"],"domestic_status":ir["domestic_status"],
                  "venues":vr,"chain":chain_status(a,ir,i),"cross_venue_identity_verified":False,"promotion_allowed":False}
-    return {"mode":"full_krw_universe_monitor_v1","cutoff":t,"generated_at":now,
+    return {"mode":"full_krw_universe_monitor_v2","cutoff":t,"generated_at":now,
             "status":"ready" if now-t<=MAX_LAG else "stale","source_sha256":digest(s),
             "markets":len(rows),"calls":s["calls"],"inventory_calls":s["inventory"]["calls"],"halted":s["halted"],
             "eligible":{v:sum(v in plans[a] for a in order) for v in VENUES},
             "states":{v:dict(Counter(r["venues"][v]["status"] for r in rows.values())) for v in VENUES},
             "chain_states":dict(Counter(r["chain"]["status"] for r in rows.values())),
+            "inventory_errors":inv["errors"],
+            "identity_states":{v:dict(Counter(r["venues"][v]["identity_status"] for r in rows.values())) for v in VENUES},
+            "sparse_ready":{v:sum((r["venues"][v]["sparse_features"] or {}).get("return_15m") is not None for r in rows.values()) for v in VENUES if v!="okx"},
             "rows":rows,"promotion_allowed":False,
             "limitations":["All observed Upbit KRW listings including caution and reference assets; no fixed cohort.",
               "Cross-venue candles and OI are provisional independent observations, not verified identity joins.",
@@ -160,6 +193,6 @@ def main():
     s=collect();(root/"snapshot.json").write_text(json.dumps(s,allow_nan=False),encoding="utf-8")
     r=derive(s,time.time());(root/"summary.json").write_text(json.dumps(r,allow_nan=False),encoding="utf-8")
     print("FULL_UNIVERSE "+json.dumps({k:v for k,v in r.items() if k!="rows"},allow_nan=False),flush=True)
-    if not r["states"]["upbit"].get("ready"):raise RuntimeError("No valid domestic candle windows")
+    if r["status"]!="ready" or not r["sparse_ready"]["upbit"]:raise RuntimeError("No fresh usable domestic candle windows")
 
 if __name__=="__main__":main()
