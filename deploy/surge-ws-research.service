@@ -1,0 +1,24 @@
+[Unit]
+Description=Upbit whole-market streaming research and REST reconciliation
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=simple
+User=surge
+Group=surge
+WorkingDirectory=/opt/upbit-euler-monitor
+ExecStart=/opt/upbit-euler-monitor/.venv/bin/python -m research.domestic_ws_service --output /var/lib/surge/ws
+# Process handles a bounded transient recovery budget. Stop on policy/limit errors.
+Restart=no
+StateDirectory=surge
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/surge
+Environment=PYTHONUNBUFFERED=1
+TimeoutStopSec=20
+[Install]
+WantedBy=multi-user.target
