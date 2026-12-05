@@ -2,6 +2,8 @@
 Reported exchange metadata is provisional; no new trusted identity or order logic.
 """
 import re
+import os
+from urllib.parse import urlsplit
 import json
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
@@ -24,7 +26,7 @@ ALIASES={"eth":"ethereum","ethereum-mainnet":"ethereum","ethereum":"ethereum",
          "arbitrum-one":"arbitrum","optimism":"optimism","avalanche-c-chain":"avalanche",
          "bsc":"bsc","bnb-smart-chain":"bsc"}
 EVM={"ethereum","base","polygon","arbitrum","optimism","avalanche","bsc"}
-EXTRA_EVM={"base":(8453,"https://mainnet.base.org"),"arbitrum":(42161,"https://arb1.arbitrum.io/rpc"),"optimism":(10,"https://mainnet.optimism.io"),"polygon":(137,"https://polygon-rpc.com")}
+EXTRA_EVM={"base":(8453,"https://mainnet.base.org"),"arbitrum":(42161,"https://arb1.arbitrum.io/rpc"),"optimism":(10,"https://mainnet.optimism.io"),"polygon":(137,None),"bsc":(56,None),"avalanche":(43114,"https://api.avax.network/ext/bc/C/rpc")}
 SUPPORTED={"ethereum","solana","sui",*EXTRA_EVM}
 
 def address(network,raw):
@@ -69,22 +71,28 @@ def registry(rows,catalog=None):
 def ethereum_plan(ledger,t,network="ethereum"):
     all_rows=sorted((a,c["address"]) for a,r in ledger.items() for c in r["candidates"]
                     if c["network"]==network and c["status"]=="candidate")
-    if len(all_rows)<=MAX_CONTRACTS:return all_rows
-    start=(t//1800*MAX_CONTRACTS)%len(all_rows)
-    return (all_rows+all_rows)[start:start+MAX_CONTRACTS]
+    limit=12 if network=="base" else MAX_CONTRACTS
+    if len(all_rows)<=limit:return all_rows
+    # Six-hour capture schedule: rotate on its actual cadence, not half-hour slots.
+    start=(t//21600*limit)%len(all_rows)
+    return (all_rows+all_rows)[start:start+limit]
 
 def collect_eth(ledger,cutoff,client=None,clock=time.time,network="ethereum"):
     chain_id=1 if network=="ethereum" else EXTRA_EVM[network][0]
     c=client or (Client(max_calls=BUDGET) if network=="ethereum" else EvmClient(network))
     selected=ethereum_plan(ledger,cutoff,network)
     block_count=BLOCKS if network=="ethereum" else 20
+    if network=="base":block_count=6
     out={a:{"contract":x,"status":"not_collected"} for a,x in selected}
-    raw={"network":network,"chain_id":chain_id,"labels":research_labels() if network=="ethereum" else {},"selected":selected,"headers":[],"chunks":[],"decimals":{},"anchor":None}
+    labels=labels_for(network)
+    raw={"network":network,"chain_id":chain_id,"labels":labels,"selected":selected,"headers":[],"chunks":[],"decimals":{},"anchor":None}
     def call(method,params):
         if clock()>cutoff+900:raise RuntimeError("Chain deadline")
         return c.call(method,params)
     try:
         if not selected:return raw,{"status":"no_candidates","rows":out,"calls":0}
+        if network!="ethereum" and getattr(c,"url",True) is None:
+            return raw,{"status":"authorized_rpc_required","rows":out,"calls":0}
         if quantity(call("eth_chainId",[]))!=chain_id:raise ValueError("Wrong chain")
         anchor=header(call("eth_getBlockByNumber",["finalized",False]));raw["anchor"]=anchor
         if anchor["timestamp"]>cutoff:
@@ -129,16 +137,16 @@ def collect_eth(ledger,cutoff,client=None,clock=time.time,network="ethereum"):
                     seen.add(k);events[e["contract"]].append(e)
                 raw["chunks"].append({"addresses":addresses,"logs":logs})
                 for a,x in batch:
-                    ev=events[x];flows=classify(ev,research_labels()) if network=="ethereum" else None
+                    ev=events[x];flows=classify(ev,labels) if labels else None
                     out[a].update(status="observed_provisional",events=len(ev),decimals=raw["decimals"][a],
-                                  tagged_flows=flows,network=network,attribution=attribution(ev,research_labels() if network=="ethereum" else {}),window=[hs[start]["timestamp"],anchor["timestamp"]])
+                                  tagged_flows=flows,network=network,attribution=attribution(ev,labels),large_transfers=large_transfers(ev,raw["decimals"][a]),window=[hs[start]["timestamp"],anchor["timestamp"]])
             except (OSError,RuntimeError)+ERRORS:
                 for a,x in batch:out[a]["status"]="logs_unavailable"
         if header(call("eth_getBlockByNumber",[hex(end),False]))!=anchor:raise ValueError("Anchor changed")
         return raw,{"status":"partial_tagged_scope" if network=="ethereum" else "unattributed_contract_scope","rows":out,"calls":c.calls,"halted":c.halted_status}
     except (OSError,RuntimeError)+ERRORS as e:
         return raw,{"status":"unavailable","rows":{a:{"contract":x,"status":"unavailable"} for a,x in selected},
-                    "calls":c.calls,"error":type(e).__name__,"halted":c.halted_status}
+                    "calls":c.calls,"error":type(e).__name__,"rpc_error":getattr(c,"last_error",None),"halted":c.halted_status}
 
 def sampled_plan(ledger,network):
     return {a:c["address"] for a,r in ledger.items() for c in r["candidates"]
@@ -175,9 +183,10 @@ def collect_samples(ledger):
 
 class EvmClient:
     def __init__(self,network):
-        self.url=EXTRA_EVM[network][1];self.calls=0;self.halted_status=None
+        self.url=rpc_url(network);self.calls=0;self.halted_status=None;self.delay=1.1 if network=="base" else .25
+        self.last_error=None
     def call(self,method,params):
-        if self.halted_status is not None or self.calls>=BUDGET:raise RuntimeError("RPC halted or budget")
+        if self.url is None or self.halted_status is not None or self.calls>=BUDGET:raise RuntimeError("RPC halted or budget")
         self.calls+=1
         q=Request(self.url,data=json.dumps({"jsonrpc":"2.0","id":self.calls,"method":method,"params":params}).encode(),
                   headers={"Content-Type":"application/json","User-Agent":"SurgeResearch/0.6"})
@@ -188,13 +197,15 @@ class EvmClient:
             if d.get("jsonrpc")!="2.0" or d.get("id")!=self.calls:raise ValueError("RPC identity")
             if "error" in d:
                 code=(d["error"] or {}).get("code")
-                if code in (403,418,429,451,-32005,-32429):self.halted_status=code
+                self.last_error={"kind":"rpc_error","code":code}
+                if code in (401,403,418,429,451,-32005,-32429):self.halted_status=code
                 raise ValueError("RPC error")
             return d["result"]
         except HTTPError as e:
-            if e.code in (403,418,429,451):self.halted_status=e.code
+            self.last_error={"kind":"http_error","code":e.code}
+            if e.code in (401,403,418,429,451):self.halted_status=e.code
             raise
-        finally:time.sleep(.25)
+        finally:time.sleep(self.delay)
 
 def collect_extra(ledger,cutoff):
     def work(n):return collect_eth(ledger,cutoff,network=n)
@@ -232,3 +243,37 @@ def research_labels():
         "source":"https://etherscan.io/address/"+a,"reviewed_date_kst":"2026-12-05",
         "confidence":"public_third_party_tag","activity_status":"not_verified_currently_active"}
         for a,(v,label) in additional.items()}}
+
+def rpc_url(network):
+    # Optional owner-provisioned endpoint. Never print URL or switch providers after errors.
+    val=os.environ.get("SURGE_RPC_"+network.upper(),"").strip() or EXTRA_EVM[network][1]
+    if val is None:return None
+    try:
+        p=urlsplit(val)
+        if p.scheme!="https" or not p.hostname or p.username or p.password or p.fragment:return None
+    except ValueError:return None
+    return val
+
+def labels_for(network):
+    if network=="ethereum":return research_labels()
+    rows={
+      "base":(8453,"https://basescan.org/address/",[("0x71660c4005ba85c37ccec55d0c4493e66fe775d3","coinbase","Coinbase 1")]),
+      "arbitrum":(42161,"https://arbiscan.io/address/",[("0x28c6c06298d514db089934071355e5743bf21d60","binance","Binance 14")]),
+      "optimism":(10,"https://optimistic.etherscan.io/address/",[("0x9696f59e4d72e237be84ffd425dcad154bf96976","binance","Binance 18")])}
+    if network not in rows:return {}
+    chain,base,items=rows[network]
+    return {a:{"chain_id":chain,"exchange":v,"label":label,"source":base+a,
+        "reviewed_date_kst":"2026-12-05","confidence":"public_third_party_tag",
+        "activity_status":"not_verified_currently_active"} for a,v,label in items}
+
+def large_transfers(events,decimals):
+    # Within-token raw amounts only; exclude mint, burn, self and zero.
+    # No dollar value, owner wealth or market impact inference.
+    from surge.onchain_erc20 import ZERO
+    rows=[e for e in events if int(e["amount_raw"])>0 and e["sender"]!=e["receiver"]
+          and ZERO not in (e["sender"],e["receiver"])]
+    rows.sort(key=lambda e:(-int(e["amount_raw"]),e["tx_hash"],e["log_index"]))
+    total=sum(int(e["amount_raw"]) for e in rows)
+    return {"scope":"largest_logs_in_sample_not_whale_classification","decimals":decimals,
+            "gross_raw":str(total),"top_logs":[{k:e[k] for k in ("tx_hash","log_index","amount_raw","sender","receiver")} for e in rows[:5]],
+            "largest_share":int(rows[0]["amount_raw"])/total if total else None}
