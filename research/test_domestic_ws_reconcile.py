@@ -67,4 +67,28 @@ class Reconcile(unittest.TestCase):
         self.assertEqual(next_smoke_cutoff(T+STEP-10),T+2*STEP)
         self.assertEqual([recovery_delay(i,True) for i in range(4)],[30,60,120,None])
         self.assertIsNone(recovery_delay(0,False))
+    def test_caution_drift_is_market_local(self):
+        s,r=inputs();s["inventory"]["NEW"]["status"]="caution"
+        p=reconcile(s,r,T+50)
+        self.assertEqual(p["inventory_metadata_changed"],["NEW"])
+        self.assertEqual(p["matched_bars"],72)
+        self.assertFalse(p["rows"]["NEW"]["eligible"])
+    def test_listing_add_remove_is_explicit(self):
+        s,r=inputs()
+        del s["inventory"]["NEW"];del s["bars"]["KRW-NEW"]
+        s["inventory"]["OLD"]={"name":"Old","market":"KRW-OLD","status":"inventory_ready"}
+        s["bars"]["KRW-OLD"]=[]
+        p=reconcile(s,r,T+50)
+        self.assertEqual(p["inventory_added"],["NEW"])
+        self.assertEqual(p["inventory_removed"],["OLD"])
+        self.assertEqual(p["matched_bars"],48)
+        self.assertFalse(p["rows"]["NEW"]["eligible"])
+    def test_no_empty_window_match(self):
+        s,r=inputs();s["bars"]["KRW-NEW"]=[];r["records"]["NEW"]["raw"]=[]
+        p=reconcile(s,r,T+50)
+        self.assertFalse(p["rows"]["NEW"]["full_window_matched"])
+    def test_partial_rest_receipt_rejected(self):
+        s,r=inputs();r["records"]["USDT"]={"market":"KRW-USDT","status":"deadline"};r["calls"]=3
+        with TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):receipt(Path(d)/"r.json",s,r,T+50)
 if __name__=="__main__":unittest.main()
