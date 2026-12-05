@@ -91,12 +91,59 @@ def pair_metrics(before, after, trades, overflow=False):
             'elapsed_seconds':elapsed}
 
 
+def wall_diagnostic(before,after,trades,pair):
+    """Conservative same-price net reduction diagnostic; not order attribution."""
+    if pair.get('status')!='observed_unreconciled':
+        return {'status':'unknown_pair','research_flag':False}
+    prev=dict(before['asks'][:DEPTH]);cur=dict(after['asks'][:DEPTH])
+    seen={};buys={};buy_total=sell_total=0.
+    for t in trades:
+        m,sid,ts,received,p,v,side=t
+        if m!=before['market']:continue
+        if sid in seen:
+            if seen[sid]!=t:return {'status':'conflicting_trade','research_flag':False}
+            continue
+        seen[sid]=t
+        if not before['ts']<ts<=after['ts']:continue
+        if not (before['received']<=received<=after['received'] and -MAX_FUTURE<=received-ts<=MAX_LAG):
+            return {'status':'ambiguous_trade_timing','research_flag':False}
+        if side=='BID':
+            buys[p]=buys.get(p,0.)+v;buy_total+=p*v
+        else:sell_total+=p*v
+    total_depth=sum(p*z for p,z in prev.items())
+    share=buy_total/(buy_total+sell_total) if buy_total+sell_total else None
+    levels=[]
+    for p in sorted(prev.keys()&cur.keys()):
+        initial=p*prev[p];removed=p*max(0.,prev[p]-cur[p])
+        if initial<1_000_000 or initial<.20*total_depth or removed<.20*initial:continue
+        support=min(removed,p*buys.get(p,0.))
+        levels.append({'price':p,'initial_krw':initial,'net_reduction_krw':removed,
+                       'coincident_buy_upper_bound_krw':support,
+                       'unsupported_net_reduction_krw':max(0.,removed-support),
+                       'support_fraction':support/removed})
+    spread=depth_metrics(after)['spread_bps']
+    mid0=(before['asks'][0][0]+before['bids'][0][0])/2
+    mid1=(after['asks'][0][0]+after['bids'][0][0])/2
+    drift=mid1/mid0-1
+    if not levels:
+        status='depth_membership_changed' if prev.keys()!=cur.keys() else 'no_material_wall_reduction'
+    elif any(l['support_fraction']<.75 for l in levels):status='unexplained_reduction'
+    elif pair['ask_net_increase_krw']>=sum(l['net_reduction_krw'] for l in levels):status='replenishment_or_shift'
+    elif share is None or share<.60:status='weak_buy_pressure'
+    elif spread>100 or not -.005<=drift<=.01:status='spread_or_price_move_risk'
+    else:status='coincident_buy_supported'
+    return {'status':status,'research_flag':status=='coincident_buy_supported',
+            'levels':levels,'buy_share':share,'cvd_krw':buy_total-sell_total,
+            'spread_bps':spread,'mid_return':drift,'attribution_confirmed':False}
+
+
 class Tracker:
     def __init__(self,markets):
         self.markets=set(markets)
         self.previous={};self.pending={m:[] for m in markets};self.overflow=set()
         self.latest={};self.samples={m:0 for m in markets}
         self.last_pair={};self.last_seen={}
+        self.wall={};self.wall_streak={}
 
     def trade(self,t):
         m=t[0]
@@ -113,17 +160,24 @@ class Tracker:
             # Invalidate the baseline; no ambiguous same-ms pair.
             self.previous.pop(m,None);self.pending[m].clear();self.overflow.discard(m)
             self.latest.pop(m,None);self.last_pair.pop(m,None);self.last_seen.pop(m,None)
+            self.wall.pop(m,None);self.wall_streak.pop(m,None)
             return {'status':'nonmonotonic_book_reset'}
         lag=b['received']-b['ts']
         self.previous[m]=b;self.last_seen[m]=b['received']
         pair=pair_metrics(old,b,self.pending[m],m in self.overflow) if old else {'status':'first_book'}
+        wall=wall_diagnostic(old,b,self.pending[m],pair) if old else {'status':'first_book','research_flag':False}
         self.pending[m].clear();self.overflow.discard(m)
         if not -MAX_FUTURE<=lag<=MAX_LAG:
             self.latest.pop(m,None);self.last_pair.pop(m,None)
+            self.wall.pop(m,None);self.wall_streak.pop(m,None)
             return {'status':'stale_book'}
         self.latest[m]=depth_metrics(b);self.last_pair[m]=pair
+        n=min(3,self.wall_streak.get(m,0)+1) if wall['research_flag'] else 0
+        self.wall_streak[m]=n
+        self.wall[m]={**wall,'consecutive_supported_pairs':n,
+                      'persistent_research_flag':n>=3,'promotion_allowed':False}
         self.samples[m]+=1
-        return {'status':'observed_unreconciled','depth':self.latest[m],'pair':pair}
+        return {'status':'observed_unreconciled','depth':self.latest[m],'pair':pair,'wall_research':self.wall[m]}
 
     def report(self,decision):
         rows=[]
@@ -133,7 +187,8 @@ class Tracker:
             rows.append({'market':m,'samples':self.samples[m],'age_ms':age,
                          'status':'observed_unreconciled' if fresh else 'unknown_or_stale',
                          'depth':self.latest[m] if fresh else None,
-                         'pair':self.last_pair[m] if fresh else None})
+                         'pair':self.last_pair[m] if fresh else None,
+                         'wall_research':self.wall.get(m) if fresh else None})
         return rows
 
 
@@ -175,6 +230,7 @@ async def capture(markets, seconds, raw):
             'decision_at_ms':decision,'rows':tracker.report(decision),
             'limitations':['Depth reductions can be fills, cancellations or snapshot effects.',
                            'Coincident buy value is an upper bound, not attributed executions.',
+                           'Wall flags use same-price coincident buy upper bounds, not proof of fills or spoofing.',
                            'No order IDs, complete sequence, prediction or trade eligibility.',
                            'Single bounded session, no continuous operation.']}
 

@@ -1,5 +1,5 @@
 import unittest
-from surge.orderbook_research import parse_book, depth_metrics, pair_metrics, Tracker
+from surge.orderbook_research import parse_book, depth_metrics, pair_metrics, wall_diagnostic, Tracker
 
 M='KRW-UP2'
 def msg(ts=10000, ask_size=10):
@@ -67,6 +67,46 @@ class BookTests(unittest.TestCase):
         r=pair_metrics(book(),book(11000,20),[])
         self.assertEqual(r['ask_net_increase_krw'],5150)
         self.assertIsNone(r['coincident_buy_fraction'])
+
+    def wall_book(self,ts,size):
+        b=book(ts,100)
+        b['asks'][0]=(101,size)
+        return b
+
+    def test_wall_buy_supported_and_unexplained(self):
+        a=self.wall_book(10000,30000);b=self.wall_book(11000,22000)
+        t=(M,1,10500,10510,101,8000,'BID')
+        r=wall_diagnostic(a,b,[t],pair_metrics(a,b,[t]))
+        self.assertEqual(r['status'],'coincident_buy_supported')
+        self.assertFalse(r['attribution_confirmed'])
+        r=wall_diagnostic(a,b,[],pair_metrics(a,b,[]))
+        self.assertEqual(r['status'],'unexplained_reduction')
+        self.assertFalse(r['research_flag'])
+
+    def test_wall_persistence_and_reset(self):
+        t=Tracker({M});t.book(self.wall_book(10000,100000))
+        for i,(old,new) in enumerate(((100000,75000),(75000,55000),(55000,40000)),1):
+            stamp=10000+1000*i
+            t.trade((M,i,stamp-500,stamp-490,101,old-new,'BID'))
+            r=t.book(self.wall_book(stamp,new))['wall_research']
+            self.assertEqual(r['consecutive_supported_pairs'],i)
+            self.assertEqual(r['persistent_research_flag'],i==3)
+        r=t.book(self.wall_book(14000,28000))['wall_research']
+        self.assertEqual(r['consecutive_supported_pairs'],0)
+        self.assertFalse(r['persistent_research_flag'])
+
+    def test_wall_membership_and_delayed_trade(self):
+        a=self.wall_book(10000,30000);b=self.wall_book(11000,22000)
+        late=(M,1,10500,11011,101,8000,'BID')
+        self.assertEqual(wall_diagnostic(a,b,[late],pair_metrics(a,b,[late]))['status'],'ambiguous_trade_timing')
+        b['asks']=[(p+1,z) for p,z in a['asks']]
+        self.assertFalse(wall_diagnostic(a,b,[],pair_metrics(a,b,[]))['research_flag'])
+
+    def test_wall_conflicting_duplicates(self):
+        a=self.wall_book(10000,30000);b=self.wall_book(11000,22000)
+        t=(M,1,10500,10510,101,8000,'BID')
+        u=(M,1,10500,10510,101,7000,'BID')
+        self.assertEqual(wall_diagnostic(a,b,[t,u],pair_metrics(a,b,[t,u]))['status'],'conflicting_trade')
 
 if __name__=='__main__':
     unittest.main()
