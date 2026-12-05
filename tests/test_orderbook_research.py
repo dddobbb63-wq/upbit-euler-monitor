@@ -108,5 +108,21 @@ class BookTests(unittest.TestCase):
         u=(M,1,10500,10510,101,7000,'BID')
         self.assertEqual(wall_diagnostic(a,b,[t,u],pair_metrics(a,b,[t,u]))['status'],'conflicting_trade')
 
+    def test_isolated_invalid_book_resets_only_affected_market(self):
+        other='KRW-X'
+        t=Tracker({M,other})
+        t.book(book())
+        b=book();b['market']=other;t.book(b)
+        bad=msg(11000);bad['orderbook_units'][0]['ask_price']=0
+        self.assertIsNone(t.accept_book(bad,11010,isolate=True))
+        rows={r['market']:r for r in t.report(11020)}
+        self.assertEqual(rows[M]['status'],'unknown_or_stale')
+        self.assertEqual(rows[M]['rejected_book_events'],1)
+        self.assertEqual(rows[other]['status'],'observed_unreconciled')
+        self.assertEqual(t.accept_book(msg(12000),12010,isolate=True)['diagnostic']['pair']['status'],'first_book')
+        with self.assertRaises(ValueError):t.accept_book(bad,11010)
+        bad['code']='KRW-UNKNOWN'
+        with self.assertRaises(ValueError):t.accept_book(bad,11010,isolate=True)
+
 if __name__=='__main__':
     unittest.main()

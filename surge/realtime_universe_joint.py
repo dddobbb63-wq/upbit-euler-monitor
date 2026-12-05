@@ -83,13 +83,15 @@ def main():
     a.output.mkdir(parents=True,exist_ok=False)
     tape=Tape(a.output/'tape.sqlite3');sink=TapeSink(markets,tape)
     try:
-        b=asyncio.run(capture(set(markets),a.seconds,sink,max_events=MAX_EVENTS))
+        b=asyncio.run(capture(set(markets),a.seconds,sink,max_events=MAX_EVENTS,isolate_invalid_books=True))
         result=assemble(Upbit(),sink,b,a.limit,a.slot)
         atomic(a.output/'report.json',result)
     finally:tape.close()
     j=result['joint'];c=result['checked'];tr=result['trade']
     summary={'status':result['status'],'market_count':len(markets),'event_count':b['event_count'],
              'termination':b['termination'],'unique_trades':sink.unique,'observations':result['coverage']['states'],
+             'received_event_count':b['received_event_count'],'rejected_book_events':b['rejected_book_events'],
+             'markets_with_rejected_books':sum(r['rejected_book_events']>0 for r in b['rows']),
              'observed_window_counts':{w:sum(r['windows'][w]['status']=='observed_unreconciled' for r in tr['rows']) if tr else 0 for w in ('1','3','5')},
              'rest_checked':sum(r['status']=='checked' for r in c['rows']) if c else 0,
              'matched_minutes':sum(r.get('counts',{}).get('aggregate_match',0) for r in c['rows']) if c else 0,

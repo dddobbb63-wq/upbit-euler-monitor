@@ -143,7 +143,21 @@ class Tracker:
         self.previous={};self.pending={m:[] for m in markets};self.overflow=set()
         self.latest={};self.samples={m:0 for m in markets}
         self.last_pair={};self.last_seen={}
-        self.wall={};self.wall_streak={}
+        self.wall={};self.wall_streak={};self.rejected={m:0 for m in self.markets}
+
+    def invalidate(self,m):
+        self.previous.pop(m,None);self.pending[m].clear();self.overflow.discard(m)
+        self.latest.pop(m,None);self.last_pair.pop(m,None);self.last_seen.pop(m,None)
+        self.wall.pop(m,None);self.wall_streak.pop(m,None)
+
+    def accept_book(self,data,received,*,isolate=False):
+        try:b=parse_book(data,self.markets,received)
+        except (ValueError,TypeError,AttributeError) as exc:
+            m=data.get('code') if isinstance(data,dict) else None
+            if not isolate or not isinstance(m,str) or m not in self.markets or data.get('type')!='orderbook':raise
+            self.invalidate(m);self.rejected[m]+=1
+            return None
+        return {'type':'book','book':b,'diagnostic':self.book(b)}
 
     def trade(self,t):
         m=t[0]
@@ -158,9 +172,7 @@ class Tracker:
         m=b['market'];old=self.previous.get(m)
         if old and (b['ts']<=old['ts'] or b['received']<old['received']):
             # Invalidate the baseline; no ambiguous same-ms pair.
-            self.previous.pop(m,None);self.pending[m].clear();self.overflow.discard(m)
-            self.latest.pop(m,None);self.last_pair.pop(m,None);self.last_seen.pop(m,None)
-            self.wall.pop(m,None);self.wall_streak.pop(m,None)
+            self.invalidate(m)
             return {'status':'nonmonotonic_book_reset'}
         lag=b['received']-b['ts']
         self.previous[m]=b;self.last_seen[m]=b['received']
@@ -190,17 +202,18 @@ class Tracker:
                          'pair':self.last_pair[m] if fresh else None,
                          'wall_research':self.wall.get(m) if fresh else None,
                          'book_event_at_ms':self.previous[m]['ts'] if fresh else None,
-                         'book_received_at_ms':self.last_seen[m] if fresh else None})
+                         'book_received_at_ms':self.last_seen[m] if fresh else None,
+                         'rejected_book_events':self.rejected[m]})
         return rows
 
 
-async def capture(markets, seconds, raw, *, max_events=MAX_EVENTS):
+async def capture(markets, seconds, raw, *, max_events=MAX_EVENTS, isolate_invalid_books=False):
     if type(max_events) is not int or not 1<=max_events<=600000:
         raise ValueError('Invalid event budget')
     from websockets.asyncio.client import connect
     from websockets.exceptions import ConnectionClosed
     tracker=Tracker(markets);deadline=time.monotonic()+seconds
-    status='duration_limit';count=0
+    status='duration_limit';count=0;received_count=0
     request=[{'ticket':str(uuid.uuid4())},
              {'type':'trade','codes':sorted(markets),'is_only_realtime':True},
              {'type':'orderbook','codes':sorted(markets),'level':0,'is_only_realtime':True},
@@ -209,7 +222,7 @@ async def capture(markets, seconds, raw, *, max_events=MAX_EVENTS):
         async with connect(WS_URL,ping_interval=20,ping_timeout=15,
                            open_timeout=10,close_timeout=3,max_queue=256) as ws:
             await ws.send(json.dumps(request))
-            while time.monotonic()<deadline and count<max_events:
+            while time.monotonic()<deadline and received_count<max_events:
                 left=deadline-time.monotonic()
                 if left<=0:break
                 try:
@@ -217,21 +230,22 @@ async def capture(markets, seconds, raw, *, max_events=MAX_EVENTS):
                 except TimeoutError:
                     status='duration_limit' if time.monotonic()>=deadline else 'receive_timeout'
                     break
-                received=time.time_ns()//1000000;data=json.loads(msg)
+                received=time.time_ns()//1000000;data=json.loads(msg);received_count+=1
                 if data.get('type')=='trade':
                     t=parse_trade(data,markets,received);tracker.trade(t)
                     record={'type':'trade','trade':t}
                 else:
-                    b=parse_book(data,markets,received)
-                    record={'type':'book','book':b,'diagnostic':tracker.book(b)}
+                    record=tracker.accept_book(data,received,isolate=isolate_invalid_books)
+                    if record is None:continue
                 raw.write(json.dumps(record,allow_nan=False)+'\n');count+=1
-            if count>=max_events:status='event_budget'
+            if received_count>=max_events:status='event_budget'
     except (ConnectionClosed,OSError,TimeoutError):
         status='transport_ended'
     decision=time.time_ns()//1000000
     if count==0:raise RuntimeError('No validated stream observations')
     return {'mode':'orderbook_research_only','termination':status,'event_count':count,
             'decision_at_ms':decision,'rows':tracker.report(decision),
+            'received_event_count':received_count,'rejected_book_events':sum(tracker.rejected.values()),
             'limitations':['Depth reductions can be fills, cancellations or snapshot effects.',
                            'Coincident buy value is an upper bound, not attributed executions.',
                            'Wall flags use same-price coincident buy upper bounds, not proof of fills or spoofing.',
