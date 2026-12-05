@@ -125,13 +125,15 @@ async def run(seconds,output):
     state=State(rows,time.time())
     if seconds:
         try:await session(state,seconds,output)
-        finally:state.disconnect()
+        finally:
+            state.disconnect();atomic_json(output,state.snapshot(time.time()))
         if not state.messages or not any(state.bars.values()):raise RuntimeError("No valid WebSocket observations")
         return
+    from websockets.exceptions import WebSocketException
     while True:
         try:
             await session(state,0,output)
-        except (OSError,RuntimeError,ValueError,asyncio.TimeoutError) as e:
+        except (OSError,RuntimeError,ValueError,asyncio.TimeoutError,WebSocketException) as e:
             state.disconnect();atomic_json(output,state.snapshot(time.time()))
             # Fail closed; owner/service manager decides recovery. No automatic retries on restriction.
             raise RuntimeError("WebSocket session ended; restart requires operator policy") from e
