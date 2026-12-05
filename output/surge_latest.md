@@ -5,21 +5,21 @@
 
 | 종목 | Surge Score | 현재가 | 신호 | 상승 근거 | 위험 요인 |
 |---|---:|---:|---|---|---|
-| KRW-AKT | 38.12 | 529.0 | 관찰 | m15:relative_volume, m15:rsi_bullish_divergence, h1:relative_volume, h1:rsi_bullish_divergence, h1:spring_reclaim, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-POD | 35.03 | 411.0 | 관찰 | h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:insufficient |
-| KRW-USDC | 34.93 | 1381.0 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance, h1:verified_trade_buy_pressure | — |
-| KRW-USDT | 31.67 | 1379.0 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance, h1:verified_trade_buy_pressure | — |
-| KRW-LSK | 27.84 | 144.0 | 관찰 | m15:relative_volume, h1:relative_volume, h4:relative_volume, h4:rsi_bullish_divergence | long_trend:downtrend |
-| KRW-VVV | 26.10 | 30200.0 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | — |
-| KRW-PROM | 25.37 | 5130.0 | 관찰 | m15:relative_volume, m15:rsi_bullish_divergence, h1:spring_reclaim, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:insufficient |
-| KRW-CT | 24.00 | 181.0 | 관찰 | m15:breakout20, m15:btc_outperformance, h1:btc_outperformance, h4:relative_volume, h4:rsi_bullish_divergence, h4:spring_reclaim, h4:btc_outperformance | long_trend:insufficient |
-| KRW-INJ | 23.02 | 6840.0 | 관찰 | m15:rsi_bullish_divergence, h1:relative_volume, h1:spring_reclaim, h4:relative_volume, h4:rsi_bullish_divergence | long_trend:downtrend, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
-| KRW-DOS | 22.08 | 69.4 | 관찰 | h1:relative_volume, h4:relative_volume | long_trend:insufficient, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
-| KRW-CASHCAT | 21.05 | 63.6 | 관찰 | m15:btc_outperformance, h1:btc_outperformance, h4:spring_reclaim, h4:btc_outperformance | long_trend:insufficient |
-| KRW-ELSA | 19.65 | 113.0 | 관찰 | h1:btc_outperformance, h4:btc_outperformance | — |
-| KRW-UNI | 18.22 | 5250.0 | 관찰 | m15:btc_outperformance, h1:relative_volume, h1:btc_outperformance, h4:relative_volume | long_trend:downtrend, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS, trade_flow:missing |
-| KRW-CFG | 17.69 | 55.3 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:downtrend |
-| KRW-QUID | 17.47 | 44.2 | 관찰 | m15:rsi_bullish_divergence, h1:spring_reclaim, h4:btc_outperformance | long_trend:insufficient |
+| KRW-AKT | 38.12 | 525.0 | 관찰 | m15:relative_volume, m15:rsi_bullish_divergence, h1:relative_volume, h1:rsi_bullish_divergence, h1:spring_reclaim, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-POD | 35.03 | 422.0 | 관찰 | h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:insufficient |
+| KRW-USDC | 34.93 | 1378.0 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance, h1:verified_trade_buy_pressure | — |
+| KRW-USDT | 31.67 | 1378.0 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance, h1:verified_trade_buy_pressure | — |
+| KRW-LSK | 27.84 | 145.0 | 관찰 | m15:relative_volume, h1:relative_volume, h4:relative_volume, h4:rsi_bullish_divergence | long_trend:downtrend |
+| KRW-VVV | 26.10 | 30710.0 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | — |
+| KRW-PROM | 25.37 | 5060.0 | 관찰 | m15:relative_volume, m15:rsi_bullish_divergence, h1:spring_reclaim, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:insufficient |
+| KRW-CT | 24.00 | 178.0 | 관찰 | m15:breakout20, m15:btc_outperformance, h1:btc_outperformance, h4:relative_volume, h4:rsi_bullish_divergence, h4:spring_reclaim, h4:btc_outperformance | long_trend:insufficient |
+| KRW-INJ | 23.02 | 6890.0 | 관찰 | m15:rsi_bullish_divergence, h1:relative_volume, h1:spring_reclaim, h4:relative_volume, h4:rsi_bullish_divergence | long_trend:downtrend, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
+| KRW-DOS | 22.08 | 67.4 | 관찰 | h1:relative_volume, h4:relative_volume | long_trend:insufficient, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
+| KRW-CASHCAT | 21.05 | 62.4 | 관찰 | m15:btc_outperformance, h1:btc_outperformance, h4:spring_reclaim, h4:btc_outperformance | long_trend:insufficient |
+| KRW-ELSA | 19.65 | 112.0 | 관찰 | h1:btc_outperformance, h4:btc_outperformance | — |
+| KRW-UNI | 18.22 | 5195.0 | 관찰 | m15:btc_outperformance, h1:relative_volume, h1:btc_outperformance, h4:relative_volume | long_trend:downtrend, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS, trade_flow:missing |
+| KRW-CFG | 17.69 | 53.7 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:downtrend |
+| KRW-QUID | 17.47 | 44.0 | 관찰 | m15:rsi_bullish_divergence, h1:spring_reclaim, h4:btc_outperformance | long_trend:insufficient |
 
 ## 실험 관찰 순위
 
