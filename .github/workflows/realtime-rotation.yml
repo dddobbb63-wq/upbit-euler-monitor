@@ -1,0 +1,80 @@
+name: Rotating joint prospective research
+on:
+  pull_request:
+    paths:
+      - 'surge/realtime_rotation.py'
+      - 'tests/test_realtime_rotation.py'
+      - '.github/workflows/realtime-rotation.yml'
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: Rotation slot (zero-based)
+        default: '0'
+        type: string
+      source_run:
+        description: Mature capture run ID for grading (same revision)
+        default: ''
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: realtime-rotation-research
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_realtime_rotation.py' -v
+  capture:
+    if: github.event_name == 'workflow_dispatch' && inputs.source_run == ''
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install websockets==15.0.1
+      - run: python -m surge.realtime_rotation --slot "$SLOT" --seconds 720 --output rotation-output
+        env:
+          SLOT: ${{ inputs.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rotation-intent-${{ github.run_id }}-1
+          path: |
+            rotation-output/snapshot.json
+            rotation-output/prediction.json
+          if-no-files-found: error
+          retention-days: 90
+  grade:
+    if: github.event_name == 'workflow_dispatch' && inputs.source_run != ''
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.realtime_rotation --source-run "$SOURCE_RUN" --output rotation-grade
+        env:
+          SOURCE_RUN: ${{ inputs.source_run }}
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rotation-grade-${{ github.run_id }}
+          path: rotation-grade/grade.json
+          retention-days: 90
