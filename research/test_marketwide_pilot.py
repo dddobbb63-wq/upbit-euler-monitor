@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 from research.marketwide_spot import batch,BATCH,SLOT,BudgetClient,MAX_CALLS
-from research.expanded_chain import CONTRACTS,parse,derive,BLOCKS,CHUNK
+from research.expanded_chain import CONTRACTS,parse,derive,BLOCKS,CHUNK,query_plan,collect,ChainCollectionError,MAX_CALLS as CHAIN_MAX_CALLS
 from research.marketwide_pilot import comparison,grade,FAMILIES
 from research.marketwide_auto import trusted,select,aggregate,evaluate,BoundedFetch,WORKFLOW
 from surge.cross_venue import Bar,STEP
@@ -13,7 +13,7 @@ def addr(a):return "0x"+"0"*24+a[2:]
 def chain():
     hs=[{"number":n,"hash":h(n),"parent":h(n-1),"timestamp":T-900-(BLOCKS-n)*12} for n in range(1,BLOCKS+1)]
     return {"chain_id":1,"headers":hs,"anchor":hs[-1],"decimals":{a:18 for a in CONTRACTS},"calls":78,"received_at":T-60,
-      "chunks":[{"lo":lo,"hi":min(BLOCKS,lo+CHUNK-1),"logs":[]} for lo in range(1,BLOCKS+1,CHUNK)]}
+      "chunks":[{"lo":lo,"hi":hi,"addresses":addresses,"logs":[]} for lo,hi,addresses in query_plan(1,BLOCKS)]}
 def row(signals,eligible=True):return {"eligible":eligible,"signals":dict(zip(FAMILIES,signals))}
 def receipt(i,pub,cutoff=None):
     return {"run_id":i,"artifact_id":i,"publication":pub,"prediction":{"cutoff":int(pub//STEP)*STEP if cutoff is None else cutoff,"rows":{}}}
@@ -50,10 +50,33 @@ class MarketwidePilot(unittest.TestCase):
         s=chain();a="0x"+"1"*40;b="0x"+"2"*40
         r={"address":CONTRACTS["BAT"],"blockNumber":"0x1","blockHash":h(1),"removed":False,
            "topics":[TOPIC,addr(a),addr(b)],"data":h(5),"transactionHash":h(100),"logIndex":"0x0"}
-        s["chunks"][0]["logs"]=[r]
+        chunk=next(c for c in s["chunks"] if c["lo"]==1 and CONTRACTS["BAT"] in c["addresses"])
+        chunk["logs"]=[r]
         self.assertEqual(derive(s,T,T+20)["rows"]["BAT"]["events"],1)
-        s["chunks"][0]["logs"].append(r)
+        chunk["logs"].append(r)
         with self.assertRaises(ValueError):derive(s,T,T+20)
+    def test_query_plan_complete_and_bounded(self):
+        plan=query_plan(1,BLOCKS)
+        self.assertTrue(all(1<=len(a)<=3 for _,_,a in plan))
+        for lo in range(1,BLOCKS+1,CHUNK):
+            self.assertEqual([x for l,_,a in plan if l==lo for x in a],list(CONTRACTS.values()))
+        self.assertLessEqual(3+len(CONTRACTS)+BLOCKS+len(plan),CHAIN_MAX_CALLS)
+    def test_wrong_group_is_not_valid_log(self):
+        s=chain()
+        s["chunks"][0]["addresses"]=s["chunks"][1]["addresses"]
+        with self.assertRaises(ValueError):derive(s,T,T+20)
+    def test_restriction_preserves_stage_and_does_not_retry(self):
+        class Restricted:
+            calls=0
+            halted_status=None
+            def call(self,*args):
+                self.calls+=1
+                self.halted_status=429
+                raise HTTPError("https://example.com",429,"limit",{},None)
+        c=Restricted()
+        with self.assertRaises(ChainCollectionError) as caught:collect(c)
+        self.assertEqual(c.calls,1)
+        self.assertEqual(caught.exception.details,{"stage":"chain_id","calls":1,"error":"HTTPError","http_status":429,"halted_status":429})
     def test_common_support_and_unknown(self):
         p={"rows":{"LINK":row((True,True,True)),"AAVE":row((False,None,False)),"COMP":row((True,True,True),False)}}
         with patch("research.marketwide_pilot.time.sleep"):
