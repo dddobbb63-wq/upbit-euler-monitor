@@ -36,12 +36,10 @@ async def get_inventory():
 async def capture_pair(frozen):
     t=frozen["cutoff"]
     rest=await asyncio.to_thread(collect)
-    if rest.get("capture_status")!="collected" or rest["cutoff"]!=t:
-        return {"status":"rest_unavailable_or_cutoff_mismatch","cutoff":t,"promotion_allowed":False},None,None
     if rest["halted"] in RESTRICTED:
         raise RuntimeError("REST restriction; operator intervention required")
-    if inventory(rest["inventory"])!=frozen["inventory"]:
-        return {"status":"inventory_changed","cutoff":t,"promotion_allowed":False},None,None
+    if rest.get("capture_status")!="collected" or rest["cutoff"]!=t:
+        return {"status":"rest_unavailable_or_cutoff_mismatch","cutoff":t,"promotion_allowed":False},frozen,rest
     p=reconcile(frozen,rest,time.time())
     return {**p,"status":"compared" if p["common_bars"] else "no_overlap"},frozen,rest
 
@@ -76,21 +74,26 @@ async def connected_loop(state,root,smoke=False):
                         if frozen is not None:atomic_json(root/"stream-freeze.json",frozen)
                         if rest is not None:atomic_json(root/"rest-snapshot.json",rest)
                         print("WS_RECONCILE "+json.dumps({k:v for k,v in p.items() if k!="rows"},allow_nan=False),flush=True)
-                        if p["status"]!="compared":raise RuntimeError("No comparable closed candles")
+                        if p["status"]!="compared" or p["rest_status"]!="ready" or not p["matched_bars"]:
+                            raise RuntimeError("No successful common closed candle comparison")
                         return None
-                    if frozen is not None and p["cutoff"]%RECEIPT_INTERVAL==0 and p["eligible"]:
+                    if p["status"]=="compared" and p["cutoff"]%RECEIPT_INTERVAL==0 and p["eligible"] and p["rest_status"]=="ready" and not p["inventory_added"] and not p["inventory_removed"]:
                         receipt(root/"receipts"/(str(p["cutoff"])+".json"),frozen,rest,time.time())
-                    if p["status"]=="inventory_changed":
+                    if p.get("inventory_added") or p.get("inventory_removed"):
                         return await get_inventory()
                 if smoke and now>target+MAX_LAG:raise RuntimeError("Smoke deadline")
                 if not smoke and pending is None and time.monotonic()-last_refresh>=REFRESH_INTERVAL:
                     rows=await get_inventory();last_refresh=time.monotonic()
-                    if rows!=state.rows:return rows
+                    if set(rows)!=set(state.rows) or any(rows[a]["name"]!=state.rows[a]["name"] for a in rows):return rows
+                    # A warning flag can change without a listing change. Keep the
+                    # socket but apply new risk metadata; reconciliation checks both.
+                    state.rows=rows
         finally:
             # REST thread may still be finishing its bounded scan; do not open
             # another connection until that request lane has stopped.
             if pending is not None:
                 try:await pending
+                except RuntimeError:raise
                 except Exception:pass
             state.disconnect()
             atomic_json(root/"summary.json",state.snapshot(time.time()))
