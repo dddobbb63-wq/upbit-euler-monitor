@@ -107,9 +107,9 @@ def token_balances(rows):
     return out
 
 def sol_changes(tx):
-    if tx.get("version","legacy") not in ("legacy",0,1):raise ValueError("Unsupported transaction version")
+    if type(tx.get("version","legacy")) is bool or tx.get("version","legacy") not in ("legacy",0,1):raise ValueError("Unsupported transaction version")
     m=tx["meta"]
-    if m is None or m.get("err") is not None:return None
+    if not isinstance(m,dict) or "err" not in m or m["err"] is not None:return None
     if m.get("preTokenBalances") is None or m.get("postTokenBalances") is None:return None
     before=token_balances(m["preTokenBalances"]);after=token_balances(m["postTokenBalances"])
     decimals={r[2] for r in list(before.values())+list(after.values())}
@@ -127,7 +127,8 @@ def sol_derive(s,now):
     if slots!=sorted(set(slots)) or not slots or any(type(x) is not int or not anchor-39<=x<=anchor-32 for x in slots):
         raise ValueError("Invalid slot range")
     if [x["slot"] for x in s["blocks"]]!=slots[-2:]:raise ValueError("Unexpected sample")
-    rows=[];seen=set();missing=0;total=0;times=[]
+    rows=[];seen=set();total=0;times=[]
+    quality=dict(failed=0,missing_metadata=0,invalid_metadata=0,complete=0)
     for x in s["blocks"]:
         b=x["block"];stamp=b["blockTime"]
         if type(stamp) is not int or not now-900<=stamp<=s["received_at"]:raise ValueError("Invalid block time")
@@ -136,12 +137,23 @@ def sol_derive(s,now):
             total+=1;sig=tx["transaction"]["signatures"][0]
             if not isinstance(sig,str) or not re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{64,88}",sig) or sig in seen:raise ValueError("Invalid signature")
             seen.add(sig)
+            m=tx.get("meta")
+            if not isinstance(m,dict) or "err" not in m:
+                quality["missing_metadata"]+=1;continue
+            if m["err"] is not None:
+                quality["failed"]+=1;continue
             try:changes=sol_changes(tx)
-            except ERRORS:changes=None
-            if changes is None:missing+=1;continue
+            except ERRORS:
+                quality["invalid_metadata"]+=1;continue
+            if changes is None:
+                quality["missing_metadata"]+=1;continue
+            quality["complete"]+=1
             if changes:rows.append({"signature":sig,"slot":x["slot"],"time":stamp,"owner_net_raw":{a:str(v) for a,v in changes.items()}})
     return {"status":"sample_observed","asset":"ORCA","sample_offset_slots":32,"sampled_blocks":len(s["blocks"]),
-            "transactions":total,"missing_or_failed_metadata":missing,"matched_transactions":len(rows),
+            "transactions":total,"missing_or_failed_metadata":total-quality["complete"],"matched_transactions":len(rows),
+            "quality":quality,"complete_sample_fraction":quality["complete"]/total if total else None,
+            "sampled_slots":[x["slot"] for x in s["blocks"]],
+            "complete_without_match":quality["complete"]-len(rows),
             "window":[min(times),max(times)],"rows":rows,"calls":s["calls"],
             "exchange_netflow":None,"promotion_allowed":False}
 
@@ -169,16 +181,24 @@ def sui_derive(s,now):
     if seq<0 or not now-900<=end<=s["received_at"]:raise ValueError("Invalid checkpoint")
     conn=d["transactions"];nodes=conn["nodes"]
     if not isinstance(nodes,list) or not 0<len(nodes)<=20:raise ValueError("Invalid sample size")
-    seen=set();missing=0;rows={a:[] for a in SUI_TYPES};types={coin_type(v):a for a,v in SUI_TYPES.items()}
+    seen=set();rows={a:[] for a in SUI_TYPES};types={coin_type(v):a for a,v in SUI_TYPES.items()}
+    quality=dict(failed=0,missing_metadata=0,truncated=0,invalid_metadata=0,complete=0)
+    times=[]
     for tx in nodes:
         sig=tx["digest"]
         if not isinstance(sig,str) or not sig or sig in seen:raise ValueError("Duplicate digest")
         seen.add(sig);e=tx.get("effects")
-        if not e or e.get("status")!="SUCCESS":missing+=1;continue
+        if not isinstance(e,dict) or e.get("status") not in ("SUCCESS","FAILURE"):
+            quality["missing_metadata"]+=1;continue
+        if e["status"]=="FAILURE":quality["failed"]+=1;continue
         ts=stamp(e["timestamp"]);n=int(e["checkpoint"]["sequenceNumber"])
         if not now-900<=ts<=end or not 0<=n<=seq:raise ValueError("Transaction beyond checkpoint")
         b=e.get("balanceChanges")
-        if not b or b["pageInfo"]["hasNextPage"] is not False:missing+=1;continue
+        if not isinstance(b,dict) or not isinstance(b.get("pageInfo"),dict) or not isinstance(b.get("nodes"),list):
+            quality["missing_metadata"]+=1;continue
+        more=b["pageInfo"].get("hasNextPage")
+        if more is True:quality["truncated"]+=1;continue
+        if more is not False:quality["missing_metadata"]+=1;continue
         if len(b["nodes"])>50:raise ValueError("Oversize balance changes")
         by=defaultdict(int)
         try:
@@ -188,12 +208,16 @@ def sui_derive(s,now):
                 owner=z["owner"]["address"]
                 if not re.fullmatch(r"0x[0-9a-fA-F]{1,64}",owner):raise ValueError("Invalid owner")
                 by[(a,hex(int(owner,16)))]+=signed(z["amount"])
-        except ERRORS:missing+=1;continue
+        except ERRORS:quality["invalid_metadata"]+=1;continue
+        quality["complete"]+=1;times.append(ts)
         for a in rows:
             changes={owner:str(v) for (asset,owner),v in by.items() if asset==a and v}
             if changes:rows[a].append({"digest":sig,"checkpoint":n,"time":ts,"owner_net_raw":changes})
     return {"status":"sample_observed","checkpoint":seq,"sampled_transactions":len(nodes),
-            "missing_truncated_or_failed":missing,"matched_transactions":{a:len(v) for a,v in rows.items()},
+            "missing_truncated_or_failed":len(nodes)-quality["complete"],"matched_transactions":{a:len(v) for a,v in rows.items()},
+            "quality":quality,"complete_sample_fraction":quality["complete"]/len(nodes),
+            "complete_without_match":{a:quality["complete"]-len(v) for a,v in rows.items()},
+            "complete_window":[min(times),max(times)] if times else None,
             "rows":rows,"calls":s["calls"],"exchange_netflow":None,"promotion_allowed":False}
 
 def run():
@@ -205,11 +229,12 @@ def run():
         except (OSError,RuntimeError)+ERRORS as e:
             out[name]={"status":"unavailable","error":type(e).__name__,"detail":str(e)[:180],
                        "http_status":e.code if isinstance(e,HTTPError) else None,"calls":c.calls,"halted":c.halted}
-    return raw,{"mode":"multichain_balance_sample_v1","sources":SOURCES,"chains":out,"promotion_allowed":False,
+    return raw,{"mode":"multichain_balance_sample_v2","sources":SOURCES,"chains":out,"promotion_allowed":False,
                 "limitations":["Bounded recent samples, not complete token history or market coverage.",
                  "Net balance changes can include fees, staking, mint/burn, swaps and account ownership changes.",
                  "No exchange labels, no cross-chain aggregation, no predictive claim.",
-                 "Zero observed matches in a sample is not zero network activity."]}
+                 "Zero observed matches in a sample is not zero network activity.",
+                 "Complete means parseable sampled metadata, not complete chain history."]}
 
 def main():
     root=Path("multichain-output");root.mkdir(exist_ok=False)
