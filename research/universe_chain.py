@@ -52,7 +52,9 @@ def registry(rows,catalog=None):
                 x=address(net,n["contract_address"])
                 if x:candidates.setdefault((net,x),"exchange_metadata_candidate")
         for n,x in (catalog or {}).get(a,[]):
-            candidates.setdefault((n,x),"catalog_name_symbol_candidate")
+            x=address(n,x)
+            if x and not (n=="ethereum" and c["status"]=="registry_conflict"):
+                candidates.setdefault((n,x),"catalog_name_symbol_candidate")
         for key in candidates:owners[key].add(a)
         ledger[a]={"identity_status":c["status"],"candidates":[{"network":n,"address":x,"source":src}
                       for (n,x),src in sorted(candidates.items())],"identity_verified":False}
@@ -100,7 +102,7 @@ def collect_eth(ledger,cutoff,client=None,clock=time.time,network="ethereum"):
         end=anchor["number"];start=end-block_count+1;hs={}
         for n in range(start,end+1):
             h=header(call("eth_getBlockByNumber",[hex(n),False]))
-            if h["number"]!=n or n>start and (h["parent"]!=hs[n-1]["hash"] or h["timestamp"]<=hs[n-1]["timestamp"]):
+            if h["number"]!=n or n>start and (h["parent"]!=hs[n-1]["hash"] or (h["timestamp"]<hs[n-1]["timestamp"] or network=="ethereum" and h["timestamp"]==hs[n-1]["timestamp"])):
                 raise ValueError("Discontinuous header")
             hs[n]=h
         if hs[end]!=anchor:raise ValueError("Anchor mismatch")
