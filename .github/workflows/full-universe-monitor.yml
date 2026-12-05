@@ -1,0 +1,52 @@
+name: Full KRW universe monitor
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'research/full_universe_monitor.py'
+      - 'research/test_full_universe_monitor.py'
+      - '.github/workflows/full-universe-monitor.yml'
+permissions:
+  contents: read
+concurrency:
+  group: full-universe-monitor-${{ github.event_name == 'pull_request' && format('pr-{0}',github.event.number) || 'main' }}
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_full_universe_monitor research.test_multichain_targeted research.test_multichain_sample research.test_marketwide_pilot research.test_adaptive_coverage research.test_identity_spot research.test_universe_discovery research.test_family_auto research.test_family_comparison research.test_wallet_reaction research.test_wallet_coverage research.test_wallet_spot_alignment research.test_coinbase_forward research.test_cross_oi_diagnostic research.test_aligned_coverage research.test_aligned_okx_history -v
+      - run: python -m unittest discover -s research -p 'test_sparse*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_onchain*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_wallet_boundary.py' -v
+  monitor:
+    needs: regression
+    if: (github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-16-3-full-universe')
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m research.full_universe_monitor
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-universe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: full-universe-output/*.json
+          retention-days: 14
+          if-no-files-found: warn
