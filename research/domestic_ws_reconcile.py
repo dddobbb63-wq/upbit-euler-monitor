@@ -13,7 +13,7 @@ from surge.integrated_shadow import digest
 from research.domestic_fast import inventory,features,rules,predict,collect,MAX_LAG
 from research.domestic_fast_grade import grade
 
-MODE="ws_rest_reconcile_v1"
+MODE="ws_rest_reconcile_v2"
 LOOKBACK=24*STEP
 GRACE=15
 
@@ -52,12 +52,16 @@ def reconcile(stream,rest,now):
         raise ValueError("Cutoff or chronology mismatch")
     p=predict(rest,now)
     inv=inventory(rest["inventory"])
-    if stream["inventory"]!=inv or set(stream["bars"])!={r["market"] for r in inv.values()}:
-        raise ValueError("Inventory mismatch")
+    old=stream["inventory"]
+    if set(stream["bars"])!={r["market"] for r in old.values()} or any(r["market"]!="KRW-"+a for a,r in old.items()):
+        raise ValueError("Stream inventory ledger mismatch")
+    added=sorted(set(inv)-set(old));removed=sorted(set(old)-set(inv))
+    changed=sorted(a for a in set(inv)&set(old) if inv[a]!=old[a])
     full=stream["connected"] and stream["epoch"]<=t-LOOKBACK
     rows={}
     for a,x in inv.items():
-        m=x["market"];r=rest["records"][a];ws=parse_stream(stream["bars"][m],t,frozen);rb={}
+        m=x["market"];r=rest["records"][a];ws=parse_stream(stream["bars"].get(m,[]),t,frozen);rb={}
+        identity_stable=a in old and old[a]==x
         valid=r["status"]=="received" and t<=r["received_at"]<=now and r["received_at"]>=frozen
         if valid:
             try:rb=normalize("upbit",r["raw"],t-LOOKBACK,t,m)
@@ -68,15 +72,18 @@ def reconcile(stream,rest,now):
         mismatch=len(common)-len(matched)
         rest_only=len(set(rb)-set(ws)) if valid else None
         ws_only=len(set(ws)-set(rb)) if valid else None
-        covered=full and valid and not mismatch and not rest_only and not ws_only
+        covered=full and valid and identity_stable and bool(common) and not mismatch and not rest_only and not ws_only
         f=features(ws,t) if covered else None;sig=rules(f)
         eligible=covered and p["rows"][a]["eligible"] and f is not None and f["return_15m"] is not None
         rows[a]={**x,"eligible":eligible,"signals":sig,"alerts":{k:eligible and v is True for k,v in sig.items()},
                  "common_bars":len(common),"matched_bars":len(matched),"mismatch_bars":mismatch,
                  "rest_only_bars":rest_only,"ws_only_bars":ws_only,"full_window_matched":covered,
+                 "inventory_stable":identity_stable,
                  "features":f,"promotion_allowed":False}
     return {"mode":MODE,"cutoff":t,"generated_at":now,"stream_sha256":digest(stream),"rest_sha256":digest(rest),
             "markets":len(rows),"rest_status":p["status"],"full_stream_window":full,
+            "inventory_added":added,"inventory_removed":removed,"inventory_metadata_changed":changed,
+            "rest_halted":rest["halted"],
             "common_bars":sum(x["common_bars"] for x in rows.values()),
             "matched_bars":sum(x["matched_bars"] for x in rows.values()),
             "mismatch_bars":sum(x["mismatch_bars"] for x in rows.values()),
@@ -86,6 +93,8 @@ def reconcile(stream,rest,now):
 
 def receipt(path,stream,rest,now):
     p=reconcile(stream,rest,now)
+    if not p["eligible"] or p["rest_status"]!="ready" or p["rest_halted"] is not None:
+        raise ValueError("No complete independent REST receipt with reconciled eligible signals")
     # The timestamp is a local clock claim, not independently attested publication.
     body={"mode":"local_ws_receipt_v1","published_at":now,"stream":stream,"rest":rest,"prediction":p,
           "external_attestation":False}
@@ -106,7 +115,8 @@ def grade_receipt(obj,now,**kwargs):
     p=body["prediction"];pub=body["published_at"]
     if not p["cutoff"]<=p["generated_at"]<=pub<=now or pub-p["cutoff"]>MAX_LAG or p!=reconcile(body["stream"],body["rest"],p["generated_at"]):
         raise ValueError("Receipt verification")
-    if not p["eligible"]:raise ValueError("No independently reconciled eligible signals")
+    if not p["eligible"] or p["rest_status"]!="ready" or p["rest_halted"] is not None:
+        raise ValueError("No complete independent REST receipt with reconciled eligible signals")
     g=grade(p,pub,now,**kwargs)
     return {"mode":"local_unattested_ws_grade_v1","source_sha256":obj["sha256"],"external_attestation":False,
             "grade":g,"promotion_allowed":False}
