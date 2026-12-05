@@ -4,6 +4,10 @@ Each scan requests all current KRW markets. Observed candles only.
 import json
 import re
 import time
+import threading
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+from urllib.request import Request,urlopen
+from urllib.parse import urlencode
 from collections import Counter
 from pathlib import Path
 from statistics import median
@@ -15,10 +19,14 @@ from research.full_universe_monitor import sparse,ERRORS
 from surge.integrated_shadow import digest
 from urllib.error import HTTPError
 
-MODE="domestic_fast_v1"
+MODE="domestic_fast_v2"
 MAX_CALLS=500
 MAX_LAG=240
-PACE=.18
+PACE=.16
+WORKERS=6
+CLOSE_GRACE=10
+MIN_START_HEADROOM=175
+MAX_BODY=4*1024*1024
 RESTRICTED={401,403,418,429,451}
 RULES=("domestic","accelerated","breakout")
 def inventory(raw):
@@ -66,30 +74,82 @@ def rules(f):
     return {"domestic":d,"accelerated":None if q is None or acc is None else d and q>=2 and acc>=1.5,
             "breakout":None if dist is None else d and dist>=-.005}
 
-def collect(clock=time.time,request=get,sleep=time.sleep):
-    t=(int(clock())-10)//STEP*STEP
-    raw=request("upbit","/market/all",is_details="true");received=clock()
-    rows=inventory(raw);records={};calls=1;halt=None
-    for a in order(rows,t):
+def request_upbit(venue,path,**params):
+    # One approved public endpoint; short timeouts and one shared request gate.
+    if venue!="upbit":raise ValueError("Unexpected venue")
+    q=Request("https://api.upbit.com/v1"+path+"?"+urlencode(params),
+              headers={"User-Agent":"SurgeResearch/0.8","Accept":"application/json"})
+    with urlopen(q,timeout=6) as r:
+        raw=r.read(MAX_BODY+1)
+    if len(raw)>MAX_BODY:raise ValueError("Response too large")
+    return json.loads(raw)
+
+def cutoff_at(now):
+    return (int(now)-CLOSE_GRACE)//STEP*STEP
+
+class RequestGate:
+    """Single global request-start budget for all concurrent candle workers."""
+    def __init__(self,t,clock,sleep):
+        self.t=t;self.clock=clock;self.sleep=sleep
+        self.lock=threading.Lock();self.calls=1;self.halted=None;self.next_at=clock()
+    def acquire(self):
+        with self.lock:
+            if self.halted is not None:return "venue_halted"
+            if self.calls>=MAX_CALLS:return "budget"
+            now=self.clock();delay=max(0,self.next_at-now)
+            if now+delay>self.t+MAX_LAG-10:return "deadline"
+            if delay:self.sleep(delay)
+            if self.clock()>self.t+MAX_LAG-10:return "deadline"
+            self.next_at=self.clock()+PACE
+            self.calls+=1
+            return None
+    def halt(self,code):
+        with self.lock:
+            if self.halted is None:self.halted=code
+
+def collect(clock=time.time,request=request_upbit,sleep=time.sleep,workers=WORKERS):
+    if type(workers) is not int or not 1<=workers<=WORKERS:raise ValueError("Worker budget")
+    started=clock();t=cutoff_at(started)
+    # Do not choose an older cutoff or move the cutoff after receiving data.
+    # A delayed GitHub runner is recorded as skipped before spending API quota.
+    if t+MAX_LAG-started<MIN_START_HEADROOM:
+        return {"cutoff":t,"started_at":started,"capture_status":"late_start",
+                "inventory":None,"inventory_received_at":None,"records":{},"calls":0,"halted":None}
+    try:
+        raw=request("upbit","/market/all",is_details="true");received=clock()
+        rows=inventory(raw)
+    except HTTPError as e:
+        return {"cutoff":t,"started_at":started,"capture_status":"inventory_unavailable",
+                "inventory":None,"inventory_received_at":None,"records":{},"calls":1,
+                "halted":e.code if e.code in RESTRICTED else None,"http_status":e.code}
+    except (OSError,)+ERRORS:
+        return {"cutoff":t,"started_at":started,"capture_status":"inventory_unavailable",
+                "inventory":None,"inventory_received_at":None,"records":{},"calls":1,"halted":None}
+    gate=RequestGate(t,clock,sleep)
+    def work(a):
         r={"market":rows[a]["market"],"status":"not_collected"}
-        if halt is not None:r["status"]="venue_halted"
-        elif calls>=MAX_CALLS:r["status"]="budget"
-        elif clock()>t+MAX_LAG-10:r["status"]="deadline"
-        else:
-            try:
-                calls+=1
-                x=request("upbit","/candles/minutes/5",market=r["market"],count=48,to=iso(t))
-                r.update(status="received",raw=x,received_at=clock())
-            except HTTPError as e:
-                r.update(status="http_error",code=e.code)
-                if e.code in RESTRICTED:halt=e.code
-            except (OSError,)+ERRORS:r["status"]="unavailable"
-            finally:sleep(PACE)
-        records[a]=r
-    return {"cutoff":t,"inventory":raw,"inventory_received_at":received,"records":records,"calls":calls,"halted":halt}
+        state=gate.acquire()
+        if state:return dict(r,status=state)
+        try:
+            x=request("upbit","/candles/minutes/5",market=r["market"],count=48,to=iso(t))
+            return dict(r,status="received",raw=x,received_at=clock())
+        except HTTPError as e:
+            if e.code in RESTRICTED:gate.halt(e.code)
+            return dict(r,status="http_error",code=e.code)
+        except (OSError,)+ERRORS:return dict(r,status="unavailable")
+    # Only up to WORKERS in flight, no retry and no additional lanes on restriction.
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        records=dict(zip(order(rows,t),pool.map(work,order(rows,t))))
+    return {"cutoff":t,"started_at":started,"capture_status":"collected",
+            "inventory":raw,"inventory_received_at":received,"records":records,
+            "calls":gate.calls,"halted":gate.halted}
 
 def predict(s,now):
     t=s["cutoff"]
+    if s.get("capture_status") in ("late_start","inventory_unavailable"):
+        return {"mode":MODE,"cutoff":t,"generated_at":now,"status":s["capture_status"],"source_sha256":digest(s),
+                "markets":None,"calls":s["calls"],"halted":s["halted"],"data_states":{},"eligible":0,
+                "alerts":dict.fromkeys(RULES,0),"rows":{},"promotion_allowed":False}
     if type(t) is not int or t%STEP or not t<=s["inventory_received_at"]<=now or not 1<=s["calls"]<=MAX_CALLS:raise ValueError("Chronology or budget")
     inv=inventory(s["inventory"])
     if set(s["records"])!=set(inv):raise ValueError("Incomplete universe")
@@ -108,7 +168,12 @@ def predict(s,now):
         rows[a]={**x,"data_status":status,"features":f,"eligible":eligible,
                  "signals":signals,"alerts":{k:eligible and v is True for k,v in signals.items()},
                  "promotion_allowed":False}
-    return {"mode":MODE,"cutoff":t,"generated_at":now,"status":"ready" if now-t<=MAX_LAG and any(r["eligible"] for r in rows.values()) else "stale_or_empty",
+    attempted=sum(r["data_status"] not in ("deadline","venue_halted","budget") for r in rows.values())
+    received=sum(r["data_status"] in ("ready","insufficient") for r in rows.values())
+    status="stale_or_empty" if now-t>MAX_LAG or not any(r["eligible"] for r in rows.values()) else "ready" if received==len(rows) and s["halted"] is None else "partial"
+    return {"mode":MODE,"cutoff":t,"generated_at":now,"status":status,
+            "attempted_markets":attempted,"received_markets":received,"coverage_fraction":received/len(rows),
+            "duration_seconds":now-s.get("started_at",t),
             "source_sha256":digest(s),"markets":len(rows),"calls":s["calls"],"halted":s["halted"],
             "data_states":dict(Counter(r["data_status"] for r in rows.values())),
             "eligible":sum(r["eligible"] for r in rows.values()),
@@ -120,5 +185,5 @@ def main():
     for n,x in (("snapshot",s),("prediction",r)):
         (p/(n+".json")).write_text(json.dumps(x,allow_nan=False),encoding="utf-8")
     print("DOMESTIC_FAST "+json.dumps({k:v for k,v in r.items() if k!="rows"},allow_nan=False),flush=True)
-    if r["status"]!="ready":raise RuntimeError("No fresh eligible scan")
+    if r["status"] not in ("ready","partial","late_start"):raise RuntimeError("No fresh eligible scan")
 if __name__=="__main__":main()
