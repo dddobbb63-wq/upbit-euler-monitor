@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   diagnostic:
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-16-multichain')
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-16-1-quality')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
