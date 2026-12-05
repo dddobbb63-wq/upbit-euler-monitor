@@ -1,5 +1,6 @@
 """Fixed independently reviewed Ethereum contract pilot, separate from legacy scope."""
 import time
+from urllib.error import HTTPError
 from collections import defaultdict
 from surge.onchain_erc20 import Client,header,quantity,fixed_hex,address_topic,TOPIC,ZERO
 from research.wallet_coverage import TOKEN_SCOPE,expanded_registry,classify
@@ -15,6 +16,19 @@ CONTRACTS={**TOKEN_SCOPE,
 BLOCKS=60
 CHUNK=15
 MAX_CALLS=110
+GROUP_SIZE=3
+
+def query_plan(start,end):
+    addresses=list(CONTRACTS.values())
+    return [(lo,min(end,lo+CHUNK-1),addresses[i:i+GROUP_SIZE])
+            for lo in range(start,end+1,CHUNK) for i in range(0,len(addresses),GROUP_SIZE)]
+
+class ChainCollectionError(RuntimeError):
+    def __init__(self,stage,client,cause):
+        super().__init__(stage)
+        self.details={"stage":stage,"calls":client.calls,"error":type(cause).__name__,
+                      "http_status":cause.code if isinstance(cause,HTTPError) else None,
+                      "halted_status":getattr(client,"halted_status",None)}
 
 def parse(row,lo,hi,headers,allowed):
     a=fixed_hex(row["address"],40);n=quantity(row["blockNumber"])
@@ -31,30 +45,33 @@ def parse(row,lo,hi,headers,allowed):
 
 def collect(c=None):
     c=c or Client(max_calls=MAX_CALLS)
-    if quantity(c.call("eth_chainId",[]))!=1:raise ValueError("Wrong chain")
-    anchor=header(c.call("eth_getBlockByNumber",["finalized",False]))
+    def call(stage,method,params):
+        try:return c.call(method,params)
+        except (OSError,RuntimeError,ValueError,TypeError,KeyError) as e:
+            raise ChainCollectionError(stage,c,e) from e
+    if quantity(call("chain_id","eth_chainId",[]))!=1:raise ValueError("Wrong chain")
+    anchor=header(call("finalized_anchor","eth_getBlockByNumber",["finalized",False]))
     end=anchor["number"];start=end-BLOCKS+1
     if start<0:raise ValueError("Invalid start")
     decimals={}
     for a,contract in CONTRACTS.items():
-        d=int(fixed_hex(c.call("eth_call",[{"to":contract,"data":"0x313ce567"},hex(end)]),64),16)
+        d=int(fixed_hex(call("decimals:"+a,"eth_call",[{"to":contract,"data":"0x313ce567"},hex(end)]),64),16)
         if d!=18:raise ValueError("Unexpected decimals: "+a)
         decimals[a]=d
     headers={}
     for n in range(start,end+1):
-        h=header(c.call("eth_getBlockByNumber",[hex(n),False]))
+        h=header(call("header","eth_getBlockByNumber",[hex(n),False]))
         if h["number"]!=n or n>start and (h["parent"]!=headers[n-1]["hash"] or h["timestamp"]<=headers[n-1]["timestamp"]):
             raise ValueError("Discontinuous headers")
         headers[n]=h
     if headers[end]!=anchor:raise ValueError("Anchor mismatch")
     # All contracts share identical windows; no retry or provider switching.
     raw=[]
-    for lo in range(start,end+1,CHUNK):
-        hi=min(end,lo+CHUNK-1)
-        r=c.call("eth_getLogs",[{"fromBlock":hex(lo),"toBlock":hex(hi),"address":list(CONTRACTS.values()),"topics":[TOPIC]}])
+    for lo,hi,addresses in query_plan(start,end):
+        r=call("transfer_logs","eth_getLogs",[{"fromBlock":hex(lo),"toBlock":hex(hi),"address":addresses,"topics":[TOPIC]}])
         if not isinstance(r,list):raise ValueError("Invalid log response")
-        raw.append({"lo":lo,"hi":hi,"logs":r})
-    if header(c.call("eth_getBlockByNumber",[hex(end),False]))!=anchor:raise ValueError("Anchor changed")
+        raw.append({"lo":lo,"hi":hi,"addresses":addresses,"logs":r})
+    if header(call("anchor_recheck","eth_getBlockByNumber",[hex(end),False]))!=anchor:raise ValueError("Anchor changed")
     return {"chain_id":1,"headers":list(headers.values()),"anchor":anchor,"decimals":decimals,
             "chunks":raw,"received_at":time.time(),"calls":c.calls}
 
@@ -73,12 +90,12 @@ def derive(s,cutoff,now):
     if not right<=received<=now:raise ValueError("Invalid chain receipt")
     if right>cutoff or cutoff-right>3600 or now-received>900:
         return {"status":"unaligned","rows":{}}
-    expected=[(lo,min(end,lo+CHUNK-1)) for lo in range(start,end+1,CHUNK)]
-    if [(r["lo"],r["hi"]) for r in s["chunks"]]!=expected:raise ValueError("Chunk mismatch")
+    expected=query_plan(start,end)
+    if [(r["lo"],r["hi"],r["addresses"]) for r in s["chunks"]]!=expected:raise ValueError("Chunk mismatch")
     headers={h["number"]:h for h in hs};seen=set();events=defaultdict(list)
     for r in s["chunks"]:
         for raw in r["logs"]:
-            e=parse(raw,r["lo"],r["hi"],headers,CONTRACTS.values())
+            e=parse(raw,r["lo"],r["hi"],headers,r["addresses"])
             k=(e["block"],e["log_index"])
             if k in seen:raise ValueError("Duplicate log")
             seen.add(k);events[e["contract"]].append(e)
