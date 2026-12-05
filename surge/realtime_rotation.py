@@ -45,7 +45,7 @@ def atomic(path,obj):
     temp.replace(path)
 
 def external(selected,cutoff,fetcher=fetch,clock=time.time,signed_fetch=fetch_raw):
-    # Prior closed 5m bars, reviewed identity allowlist, unsigned volume only.
+    # Prior closed 5m bars, reviewed identity allowlist; Binance signed, other venues unsigned.
     out={};halt=set();calls=0;deadline=clock()+30
     for m in selected:
         a=m[4:];out[m]={}
@@ -76,6 +76,14 @@ def external_flags(ext,m,now):
     cutoff=ext['cutoff'];result={}
     for v in VENUES:
         r=ext['rows'][m][v];flag=None
+        try:
+            flag=_external_flag(r,v,m,cutoff,now)
+        except (ValueError,KeyError,TypeError,IndexError,AttributeError,OverflowError):flag=None
+        result[v]=flag
+    return result
+
+def _external_flag(r,v,m,cutoff,now):
+        flag=None
         if v=='binance' and r['status']=='received_signed' and m[4:] in ASSETS and cutoff<=r['received_at']<=now and now-cutoff<=600:
             f=signed_metrics(r['raw'],m[4:],cutoff)
             if f is not None:flag=f['research_flag']
@@ -87,8 +95,7 @@ def external_flags(ext,m,now):
                 bars[b.t]=b
             f=anomaly(bars,cutoff)
             if f is not None:flag=f['positive_confirmation']
-        result[v]=flag
-    return result
+        return flag
 
 def predict(snapshot,now):
     p=snapshot['plan'];joint=snapshot['joint'];ext=snapshot['external']

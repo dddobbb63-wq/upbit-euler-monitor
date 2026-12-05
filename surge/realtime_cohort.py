@@ -16,6 +16,8 @@ def aggregate(pairs):
         if entry<last_end:excluded.append(x['artifact_id']);continue
         accepted.append(x);last_end=g['end']
     totals={}
+    modes={x['prediction'].get('mode','legacy') for x in accepted}
+    if len(modes)>1:raise ValueError('Mixed prediction policies')
     for key in ('matched_flow','matched_joint','matched_joint_external','matched_combined'):
         c={k:sum(x['grade']['metrics'][key][k] for x in accepted) for k in ('n','positive','negative','unknown')}
         n=c['n'];resolved=c['positive']+c['negative']
@@ -24,7 +26,10 @@ def aggregate(pairs):
     base=totals['matched_flow'];joint=totals['matched_joint']
     enough=span>=30 and joint['positive']+joint['negative']>=300 and (joint['coverage'] or 0)>=.95 and (base['coverage'] or 0)>=.95
     advantage=bool(enough and joint['precision_bounds'][0]>base['precision_bounds'][1])
-    return {'accepted':len(accepted),'overlap_excluded':excluded,'span_days':span,'totals':totals,
+    universe=sum(len(x['prediction']['rows']) for x in accepted)
+    known=sum(sum(r.get('flow') is not None for r in x['prediction']['rows'].values()) for x in accepted)
+    return {'universe_market_cohorts':universe,'known_flow_market_cohorts':known,
+            'flow_observation_fraction':known/universe if universe else None,'accepted':len(accepted),'overlap_excluded':excluded,'span_days':span,'totals':totals,
             'sample_gate_met':enough,'conservative_precision_advantage':advantage,
             'promotion_allowed':False,'limitations':['Input authentication is external to this pure aggregation.',
                 'Non-overlap reduces temporal duplication but does not prove independence.',

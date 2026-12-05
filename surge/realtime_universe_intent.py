@@ -45,7 +45,8 @@ def predict(snapshot,now):
         overseas=None if e is None or e['binance'] is None or e['coinbase'] is None else e['binance'] or e['coinbase']
         rows[m]={'status':status if fresh else 'stale_source','flow':flow,'joint':wall,'external':e,
                  'combined':None if wall is None or overseas is None else wall and overseas,
-                 'chain':context(snapshot.get('chain',{'status':'not_collected'}),m,end,now) if m in ext['rows'] else None}
+                 'chain':context(snapshot.get('chain',{'status':'not_collected'}),m,end,now) if m in ext['rows'] else None,
+                 'signed_binance_joint':None if wall is None or e is None or e['binance'] is None else wall and e['binance']}
     if set(rows)!=set(obs):raise ValueError('Incomplete inventory')
     known=sum(x['flow'] is not None for x in rows.values())
     return {'mode':MODE,'cutoff':end,'generated_at':now,'status':'ready' if fresh and known else 'insufficient_or_stale',
@@ -89,20 +90,23 @@ def restore(repo,run_id,now):
     return p,pub,a['id']
 
 def auto_grade(repo,root,now):
-    # Previous fixed 6-hour slot, no replacement after seeing outcomes.
-    slot=int(now//21600)-1;start=slot*21600
+    # Use the second preceding fixed slot so even late publications can mature.
+    slot=int(now//21600)-2;start=slot*21600
     meta=api(f'repos/{repo}');branch=meta['default_branch']
     runs=api(f'repos/{repo}/actions/workflows/realtime-universe-joint.yml/runs?status=success&per_page=24')['workflow_runs']
     candidates=[];excluded=[]
     for r in runs:
-        if r['event']!='schedule' or r['head_branch']!=branch or not start<=utc(r['run_started_at']).timestamp()<start+21600:continue
+        if r['event']!='schedule' or r['head_branch']!=branch or not start-3600<=utc(r['run_started_at']).timestamp()<start+21600:continue
         try:
             p,pub,aid=restore(repo,r['id'],now)
-            if now>=next_open(pub,STEP)+HORIZON+60:candidates.append((pub,aid,p))
+            if start<=pub<start+21600:candidates.append((pub,aid,p))
         except (OSError,ValueError,KeyError,RuntimeError) as exc:excluded.append({'run_id':r['id'],'reason':type(exc).__name__})
     if not candidates:
         atomic(root/'cohort.json',{'status':'no_mature_verified_receipt','slot':slot,'excluded':excluded,'promotion_allowed':False});return
-    pub,aid,p=min(candidates,key=lambda x:x[:2]);g=grade(p,pub,now)
+    pub,aid,p=min(candidates,key=lambda x:x[:2])
+    if now<next_open(pub,STEP)+HORIZON+60:
+        atomic(root/'cohort.json',{'status':'selected_receipt_pending','slot':slot,'artifact_id':aid,'promotion_allowed':False});return
+    g=grade(p,pub,now)
     pair={'artifact_id':aid,'prediction':p,'grade':g}
     atomic(root/'grade.json',pair);atomic(root/'cohort.json',{'status':'graded','slot':slot,'excluded':excluded,**aggregate([pair])})
 
