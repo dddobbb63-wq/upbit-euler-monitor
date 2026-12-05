@@ -7,6 +7,7 @@ from collect import score as euler_score
 from surge.forecast import forecast_scores, reversal_setup
 from surge.indicators import indicators, relative
 from surge.market import FRAMES, UTC, iso
+from surge.universe_policy import PEGGED_MARKETS
 
 WEIGHTS = {'volume': 25, 'trend': 20, 'accumulation': 20, 'compression': 15, 'euler': 10, 'relative': 10}
 SHORT = {'m15': 0.35, 'h1': 0.40, 'h4': 0.25}
@@ -154,7 +155,8 @@ def evaluate(market, views, btc_views, as_of, meta=None, ticker=None, errors=Non
         'chase': 'already_moved' if chase else 'pass' if day_move is not None else 'insufficient',
         'reliability': 'pass' if reliable else 'insufficient',
     }
-    hard_pass = all(filters[n] == 'pass' for n in ('liquidity', 'chase', 'reliability'))
+    filters['market_type'] = 'pegged_asset' if market in PEGGED_MARKETS else 'pass'
+    hard_pass = all(filters[n] == 'pass' for n in ('liquidity', 'chase', 'reliability', 'market_type'))
     eligible = market != 'KRW-EUL' and hard_pass and filters['market_warning'] == 'pass'
     risks = [f'{name}:{status}' for name, status in filters.items()
              if name != 'market_warning' and status != 'pass']
