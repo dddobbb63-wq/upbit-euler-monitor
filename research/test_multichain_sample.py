@@ -16,7 +16,7 @@ def token(owner,q,index=0,mint=ORCA):
 def tx(pre,post):
     return {"transaction":{"signatures":[SIG]},"meta":{"err":None,"preTokenBalances":pre,"postTokenBalances":post}}
 def sol_sample(t):
-    return {"finalized_slot":100,"slots":[100],"received_at":T,"calls":3,
+    return {"finalized_slot":132,"slots":[100],"received_at":T,"calls":3,
             "blocks":[{"slot":100,"block":{"blockTime":T-5,"blockhash":A,"transactions":[t]}}]}
 def sui_sample(nodes,more=False):
     return {"received_at":T,"calls":1,"data":{"checkpoint":{"sequenceNumber":100,"timestamp":timestamp(T-1),"digest":"checkpoint"},
@@ -70,6 +70,21 @@ class MultichainSample(unittest.TestCase):
             with self.assertRaises(ValueError):unsigned(x)
         for x in ("-0","1e3",str(2**127)):
             with self.assertRaises(ValueError):signed(x)
+    def test_rpc_error_preserves_method_and_code(self):
+        c=Client("https://example.com",SOL_MAX,lambda b:{"jsonrpc":"2.0","id":b["id"],"error":{"code":-32004,"message":"Block not available"}})
+        with patch("research.multichain_sample.time.sleep"):
+            with self.assertRaisesRegex(ValueError,"getBlock code=-32004"):
+                c.rpc("getBlock",[])
+        self.assertEqual(c.calls,1)
+    def test_slot_sample_excludes_fresh_edge(self):
+        s=sol_sample(tx([],[]));s["finalized_slot"]=100
+        with self.assertRaises(ValueError):sol_derive(s,T)
+    def test_rpc_rate_limit_stops(self):
+        c=Client("https://example.com",SOL_MAX,lambda b:{"jsonrpc":"2.0","id":b["id"],"error":{"code":-32429,"message":"Too many requests"}})
+        with patch("research.multichain_sample.time.sleep"):
+            with self.assertRaises(ValueError):c.rpc("getBlock",[])
+            with self.assertRaises(RuntimeError):c.rpc("getBlock",[])
+        self.assertEqual(c.calls,1)
     def test_halt_no_retry(self):
         def req(body):raise HTTPError("https://example.com",429,"restricted",{},None)
         c=Client("https://example.com",SOL_MAX,req)
