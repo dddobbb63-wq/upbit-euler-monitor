@@ -68,4 +68,25 @@ class UniversePipeline(unittest.TestCase):
     def test_pr_receipt_not_trusted(self):
         r={"conclusion":"success","event":"pull_request","run_attempt":1,"head_branch":"main","repository":{"id":1},"head_repository":{"id":1},"path":".github/workflows/universe-research.yml"}
         self.assertFalse(trusted(r,1,"main"))
+
+    def test_dynamic_solana_mint_and_sui_type(self):
+        from research.multichain_sample import sol_changes,sui_derive
+        from research.test_multichain_sample import token,tx,A,B,sui_sample,change
+        from research.test_multichain_sample import T as CT
+        mint="2"*32
+        t=tx([token(A,10,mint=mint)],[token(B,10,mint=mint)])
+        self.assertEqual(sol_changes(t,mint),{A:-10,B:10})
+        self.assertEqual(sol_changes(t),{})
+        coin="0x3::example::COIN"
+        r=sui_derive(sui_sample([change(coin,15)]),CT,{"TEST":coin})
+        self.assertEqual(r["matched_transactions"],{"TEST":1})
+        self.assertFalse(r["promotion_allowed"])
+    def test_dynamic_network_plan(self):
+        from research.universe_chain import sampled_plan
+        rows=derive(fixture(),T+30)["rows"]
+        rows["NEW"]["chain"]["reported_networks"]=[{"network":"solana","contract_address":"2"*32},{"network":"sui","contract_address":"0x3::example::COIN"}]
+        ledger=registry(rows)
+        self.assertEqual(sampled_plan(ledger,"solana"),{"NEW":"2"*32})
+        self.assertEqual(sampled_plan(ledger,"sui"),{"NEW":"0x3::example::COIN"})
+
 if __name__=="__main__":unittest.main()
