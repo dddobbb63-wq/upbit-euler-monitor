@@ -91,13 +91,15 @@ async def connected_loop(state,root,smoke=False):
         finally:
             # REST thread may still be finishing its bounded scan; do not open
             # another connection until that request lane has stopped.
-            if pending is not None:
-                try:await pending
-                except RuntimeError:raise
-                except Exception:pass
-            state.disconnect()
-            atomic_json(root/"summary.json",state.snapshot(time.time()))
-            atomic_json(root/"health.json",{"status":"disconnected","generated_at":time.time(),"promotion_allowed":False})
+            try:
+                if pending is not None:
+                    try:await pending
+                    except RuntimeError:raise
+                    except Exception:pass
+            finally:
+                state.disconnect()
+                atomic_json(root/"summary.json",state.snapshot(time.time()))
+                atomic_json(root/"health.json",{"status":"disconnected","generated_at":time.time(),"promotion_allowed":False})
 
 async def run(root,smoke=False):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
