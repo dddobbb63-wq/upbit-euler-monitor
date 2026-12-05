@@ -13,6 +13,7 @@ from surge.shadow_auto_eval import api
 
 MAX_AGE=90*60
 MAX_RUN_AGE=100*60
+MAX_ACTIVE_RUNTIME=20*60
 MIN_FRESH=.95
 
 def ts(s):
@@ -32,9 +33,17 @@ def diagnose(report,runs,now):
     scheduled=[r for r in ordered if r['event']=='schedule']
     if not scheduled or now-ts(scheduled[0]['created_at'])>MAX_RUN_AGE:
         findings.append('scheduled_run_absent_or_delayed')
+    timing=None
     if latest:
+        created=ts(latest['created_at'])
+        started=ts(latest['run_started_at']) if latest.get('run_started_at') else None
+        if created>now or (started is not None and not created<=started<=now):
+            raise ValueError('Invalid run chronology')
+        timing={'queue_age_seconds':round(now-created,1) if started is None else round(started-created,1),
+                'active_runtime_seconds':round(now-started,1) if started is not None and latest['status']!='completed' else None,
+                'candle_to_run_start_seconds':round(started-t,1) if started is not None and started>=t else None}
         if latest['status']!='completed':
-            if now-ts(latest['created_at'])>MAX_RUN_AGE:findings.append('run_overdue')
+            if now-created>MAX_RUN_AGE or (started is not None and now-started>MAX_ACTIVE_RUNTIME):findings.append('run_overdue')
             else:findings.append('run_in_progress')
         elif latest['conclusion']!='success':
             findings.append('latest_run_unsuccessful')
@@ -54,8 +63,9 @@ def diagnose(report,runs,now):
         'report_as_of_utc':report['as_of_utc'],'report_available_at_utc':report['available_at_utc'],
         'candle_age_seconds':round(now-t,1),'generation_lag_seconds':round(a-t,1),
         'market_count':total,'fresh_h1_count':fresh,'fresh_fraction':fresh/total,
+        'collector_timing':timing,'report_fresh':not stale,
         'latest_run':latest,'latest_schedule_created_at':scheduled[0]['created_at'] if scheduled else None,
-        'thresholds':{'max_candle_age_seconds':MAX_AGE,'max_run_age_seconds':MAX_RUN_AGE,'min_fresh_fraction':MIN_FRESH},
+        'thresholds':{'max_candle_age_seconds':MAX_AGE,'max_run_age_seconds':MAX_RUN_AGE,'max_active_runtime_seconds':MAX_ACTIVE_RUNTIME,'min_fresh_fraction':MIN_FRESH},
         'limitations':['Run creation time is not the intended cron time. Findings are diagnostics, not proof of cause.',
                        'A successful publication step does not prove a new report was pushed.',
                        'No automatic reruns, writes, or trading signal changes.']}

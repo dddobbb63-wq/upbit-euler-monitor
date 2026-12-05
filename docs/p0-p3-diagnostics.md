@@ -1,0 +1,5 @@
+# P0 / P3 diagnostics (research only)
+- P0: preserve degraded state for stale reports even when a collector is active. Split queue delay, active runtime and candle-to-start lag. Flag active execution longer than 20 minutes; this threshold is an operational proposal, not a measured SLA. No changes to collection cadence, recovery dispatch or score.
+- P3: attribute all authenticated domestic prospective outcomes to mutually exclusive inventory, data, feature, rule or selection states per horizon and rule. A known miss requires an observed positive label; unknown stays unknown. This is diagnostic, not a causal explanation or counterfactual result.
+- Existing strict source-tree checks remain in place; after code changes, historical receipts may be rejected until new matching receipts mature. No relaxation of evidence checks or model promotion.
+- Run python -m unittest tests.test_operational_health (or discover -s tests -p test_operational_health.py) and python -m unittest research.test_domestic_fast -v.
