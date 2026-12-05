@@ -2,6 +2,7 @@
 Each scan requests all current KRW markets. Observed candles only.
 """
 import json
+import os
 import re
 import time
 import threading
@@ -86,6 +87,11 @@ def request_upbit(venue,path,**params):
 
 def cutoff_at(now):
     return (int(now)-CLOSE_GRACE)//STEP*STEP
+
+def validation_delay(now):
+    t=cutoff_at(now)
+    if t+MAX_LAG-now>=MIN_START_HEADROOM:return 0
+    return max(0,t+STEP+CLOSE_GRACE+1-now)
 
 class RequestGate:
     """Single global request-start budget for all concurrent candle workers."""
@@ -182,9 +188,14 @@ def predict(s,now):
 
 def main():
     p=Path("domestic-fast-output");p.mkdir(exist_ok=False)
+    strict=os.environ.get("DOMESTIC_FAST_VALIDATE")=="1"
+    if strict:
+        delay=validation_delay(time.time())
+        if delay:time.sleep(delay)
     s=collect();r=predict(s,time.time())
     for n,x in (("snapshot",s),("prediction",r)):
         (p/(n+".json")).write_text(json.dumps(x,allow_nan=False),encoding="utf-8")
     print("DOMESTIC_FAST "+json.dumps({k:v for k,v in r.items() if k!="rows"},allow_nan=False),flush=True)
+    if strict and r["status"]!="ready":raise RuntimeError("Validation requires fresh complete universe")
     if r["status"] not in ("ready","partial","late_start"):raise RuntimeError("No fresh eligible scan")
 if __name__=="__main__":main()
