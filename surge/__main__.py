@@ -10,7 +10,7 @@ from time import monotonic
 from collect import WATCH
 from surge import backtest
 from surge.forecast import DAY_TARGETS, FORECAST_VERSION, reversal_watch, watch_lists
-from surge.ingest import BASE_FRAMES, check_subframes, collect_frames, trade_flow
+from surge.ingest import BASE_FRAMES, check_subframes, collect_frames, trade_flow, sparse_hour_flow
 from surge.market import Blocked, FRAMES, Store, UTC, Upbit, iso, utc
 from surge.scoring import WEIGHTS, evaluate
 from surge.shadow_quality import trade_event_context
@@ -105,11 +105,16 @@ def scan(client, store, out, as_of, trade_pages=8):
 
     with ThreadPoolExecutor(max_workers=12) as pool:
         flows = dict(zip(watch, pool.map(collect_trade, watch)))
+    # Bounded research sidecar only; never feeds production score or eligibility.
+    sparse_flows={}
+    for market in sorted(m for m,f in flows.items() if f.get('reason')=='closed_m15_candles_missing' and not issues[m] and not errors.get(m,{}).get('m15') and not errors.get(m,{}).get('h1'))[:4]:
+        sparse_flows[market]=sparse_hour_flow(client,store,market,as_of,max_pages=min(trade_pages,4))
     mark('trade_collection')
     rows = [score(row['market'], flows[row['market']]) if row['market'] in flows else row for row in rows]
     rows.sort(key=lambda row: (-row['score'], row['market']))
     # Research channel only; existing scores and eligibility are untouched.
     for row in rows:
+        if row['market'] in sparse_flows:row['sparse_hour_flow_research']=sparse_flows[row['market']]
         gap_context={}
         for f in ('h1','m15'):
             q=row['data_quality'][f]

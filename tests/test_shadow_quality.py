@@ -83,3 +83,18 @@ class QualityTests(unittest.TestCase):
         self.assertIn('fluent_accumulation_recovery',result['families'])
         row['aggregate_mismatches']=[{'parent':'day','child':'h4'}]
         self.assertNotIn('fluent_accumulation_recovery',dormant_watch(row)['families'])
+
+    def test_known_no_trade_is_not_api_failure(self):
+        from surge.shadow_quality import coverage_details
+        from surge.market import iso
+        a=self.row('KRW-A');b=self.row('KRW-B',False)
+        b['data_quality']['h1'].update(expected=200,observed=199,no_trade_intervals=1,unverified_intervals=0,recent_no_trade_utc=[iso(3600)])
+        d=coverage_details([a,b],7200)
+        self.assertEqual(d['known_latest_hour_count'],2)
+        self.assertEqual(d['fresh_h1_count'],1)
+        self.assertFalse(recovery_needed({'market_count':2,'fresh_h1_count':1},100,d))
+        self.assertTrue(recovery_needed({'market_count':2,'fresh_h1_count':1},4500,d))
+        b['aggregate_mismatches']=[{'parent':'h1','child':'m15'}]
+        self.assertEqual(coverage_details([a,b],7200)['unknown_latest_hour_count'],1)
+        b['data_quality']['h1']['api_error']='timeout'
+        self.assertEqual(coverage_details([a,b],7200)['states']['api_error'],1)

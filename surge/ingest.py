@@ -122,7 +122,7 @@ def check_subframes(store, market, as_of):
     return issues
 
 
-def trade_flow(client, market, end, m15_bars, max_pages=8, now=None):
+def trade_flow(client, market, end, m15_bars, max_pages=8, now=None, verified_empty=()):
     """Count a closed hour only after its API ticks reconcile with all four candles."""
     start = end - 3600
     candles = {bar.t: bar for bar in m15_bars if start <= bar.t < end}
@@ -131,7 +131,9 @@ def trade_flow(client, market, end, m15_bars, max_pages=8, now=None):
         'trade_count': None, 'buy_value_share': None, 'buy_sell_value_ratio': None,
         'cvd_base': None, 'cvd_krw': None,
     }
-    if len(candles) != 4:
+    slots=set(range(start,end,900))
+    empty=set(verified_empty)
+    if not candles or set(candles)&empty or set(candles)|empty!=slots:
         return dict(blank, reason='closed_m15_candles_missing')
     start_dt = datetime.fromtimestamp(start, UTC)
     now = datetime.now(UTC) if now is None else now
@@ -150,7 +152,7 @@ def trade_flow(client, market, end, m15_bars, max_pages=8, now=None):
         params['to'] = cutoff
     if days_ago:
         params['days_ago'] = days_ago
-    groups = {t: {'BID': [0.0, 0.0], 'ASK': [0.0, 0.0]} for t in candles}
+    groups = {t: {'BID': [0.0, 0.0], 'ASK': [0.0, 0.0]} for t in slots}
     seen = set()
     previous_ms = None
     covered = False
@@ -193,6 +195,10 @@ def trade_flow(client, market, end, m15_bars, max_pages=8, now=None):
     # The completed cursor chain must also match independent candle totals.
     for t, sides in groups.items():
         buy, sell = sides['BID'], sides['ASK']
+        if t in empty:
+            if buy[0] or sell[0] or buy[1] or sell[1]:
+                return dict(blank, reason='trade_in_verified_empty_slot')
+            continue
         if not (math.isclose(buy[0] + sell[0], candles[t].volume, rel_tol=1e-12, abs_tol=1e-8)
                 and math.isclose(buy[1] + sell[1], candles[t].value, rel_tol=1e-12, abs_tol=1e-7)):
             return dict(blank, reason='trades_do_not_reconcile_with_candles')
@@ -204,3 +210,21 @@ def trade_flow(client, market, end, m15_bars, max_pages=8, now=None):
     return dict(blank, status='verified', reason=None, trade_count=trade_count,
                 buy_value_share=buy_q / (buy_q + sell_q) if buy_q + sell_q else None, buy_sell_value_ratio=buy_q / sell_q if sell_q else None,
                 cvd_base=buy_v - sell_v, cvd_krw=buy_q - sell_q)
+
+
+def sparse_hour_flow(client,store,market,end,max_pages=8,now=None):
+    """Research only: require covered missing slots and matching independent hourly totals."""
+    start=end-3600
+    bars=store.bars(market,'m15',start,end)
+    parent=store.bars(market,'h1',start,end)
+    slots=set(range(start,end,900));observed={b.t for b in bars};empty=slots-observed
+    ranges=store.ranges(market,'m15');hranges=store.ranges(market,'h1')
+    if (not 0<len(bars)<4 or len(observed)!=len(bars) or not observed<=slots
+        or len(parent)!=1 or parent[0].t!=start
+        or not any(a<=start and end<=b for a,b in hranges)
+        or not all(any(a<=t and t+900<=b for a,b in ranges) for t in slots)
+        or not value_matches(sum(b.volume for b in bars),parent[0].volume)
+        or not value_matches(sum(b.value for b in bars),parent[0].value)):
+        return {'status':'missing','reason':'unverified_sparse_hour','promotion_allowed':False}
+    result=trade_flow(client,market,end,bars,max_pages=max_pages,now=now,verified_empty=empty)
+    return {**result,'verified_empty_slots':sorted(empty),'promotion_allowed':False}
