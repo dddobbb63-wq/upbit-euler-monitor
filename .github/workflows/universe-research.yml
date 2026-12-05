@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'research/universe_chain.py'
+      - 'research/universe_catalog.py'
       - 'research/universe_research*.py'
       - 'research/test_universe_research.py'
       - '.github/workflows/universe-research.yml'
@@ -33,7 +34,7 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_wallet_boundary.py' -v
   monitor:
     needs: regression
-    if: (github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-17-universe-pipeline')
+    if: (github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-18-chain-breadth')
     runs-on: ubuntu-latest
     timeout-minutes: 19
     steps:
