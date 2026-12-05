@@ -53,7 +53,7 @@ def registry(rows):
             key=c["network"],c["address"]
             c["status"]=("shared_address_conflict" if len(owners[key])!=1 else
                  "multiple_same_network_candidates" if sum(z["network"]==key[0] for z in r["candidates"])!=1 else
-                 "candidate" if key[0]=="ethereum" else "adapter_pending")
+                 "candidate" if key[0] in ("ethereum","solana","sui") else "adapter_pending")
     return ledger
 
 def ethereum_plan(ledger,t):
@@ -116,3 +116,36 @@ def collect_eth(ledger,cutoff,client=None,clock=time.time):
     except (OSError,RuntimeError)+ERRORS as e:
         return raw,{"status":"unavailable","rows":{a:{"contract":x,"status":"unavailable"} for a,x in selected},
                     "calls":c.calls,"error":type(e).__name__,"halted":c.halted_status}
+
+def sampled_plan(ledger,network):
+    return {a:c["address"] for a,r in ledger.items() for c in r["candidates"]
+            if c["network"]==network and c["status"]=="candidate"}
+
+def collect_samples(ledger):
+    # Each network uses one shared bounded sample, not one RPC per token.
+    from research.multichain_sample import (Client as SampleClient,SOL_URL,SUI_URL,
+        SOL_MAX,SUI_MAX,sol_capture,sui_capture,sol_derive,sui_derive)
+    raw={};summary={}
+    for network,url,budget,capture in (("solana",SOL_URL,SOL_MAX,sol_capture),("sui",SUI_URL,SUI_MAX,sui_capture)):
+        assets=sampled_plan(ledger,network)
+        if not assets:
+            summary[network]={"status":"no_candidates","assets":{},"calls":0};continue
+        c=SampleClient(url,budget)
+        try:
+            s=capture(c);raw[network]=s;now=time.time()
+            if network=="solana":
+                rows={}
+                for a,mint in assets.items():
+                    r=sol_derive(s,now,mint)
+                    rows[a]={k:v for k,v in r.items() if k not in ("asset","rows")}
+                    rows[a]["owner_balance_changes"]=r["rows"]
+                summary[network]={"status":"bounded_sample","assets":rows,"calls":c.calls}
+            else:
+                r=sui_derive(s,now,assets)
+                summary[network]={"status":"bounded_sample","calls":c.calls,"quality":r["quality"],
+                    "assets":{a:{"coin_type":assets[a],"matched_transactions":r["matched_transactions"][a],
+                    "owner_balance_changes":r["rows"][a]} for a in assets}}
+        except (OSError,RuntimeError)+ERRORS as e:
+            summary[network]={"status":"unavailable","assets":{a:{"status":"unavailable"} for a in assets},
+                "calls":c.calls,"error":type(e).__name__,"halted":c.halted}
+    return raw,summary
