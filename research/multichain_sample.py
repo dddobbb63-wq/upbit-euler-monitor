@@ -54,8 +54,12 @@ class Client:
     def rpc(self,method,params):
         ident=self.calls+1
         r=self.call({"jsonrpc":"2.0","id":ident,"method":method,"params":params})
-        if r.get("id")!=ident or r.get("jsonrpc")!="2.0" or "error" in r or "result" not in r:
-            raise ValueError("RPC error")
+        if r.get("id")!=ident or r.get("jsonrpc")!="2.0":raise ValueError("RPC response mismatch: "+method)
+        if "error" in r:
+            e=r["error"];code=e.get("code") if isinstance(e,dict) else None
+            if code in (403,418,429,451,-32429):self.halted=code
+            raise ValueError("RPC "+method+" code="+str(code)+" "+str(e.get("message","") if isinstance(e,dict) else "")[:140])
+        if "result" not in r:raise ValueError("RPC missing result: "+method)
         return r["result"]
 
 def unsigned(x):
@@ -76,9 +80,9 @@ def sol_key(x):
 
 def sol_capture(c):
     slot=c.rpc("getSlot",[{"commitment":"finalized"}])
-    if type(slot) is not int or slot<10:raise ValueError("Invalid slot")
-    slots=c.rpc("getBlocks",[slot-7,slot,{"commitment":"finalized"}])
-    if not isinstance(slots,list) or not slots or slots!=sorted(set(slots)) or any(type(n) is not int or not slot-7<=n<=slot for n in slots):
+    if type(slot) is not int or slot<40:raise ValueError("Invalid slot")
+    slots=c.rpc("getBlocks",[slot-39,slot-32,{"commitment":"finalized"}])
+    if not isinstance(slots,list) or not slots or slots!=sorted(set(slots)) or any(type(n) is not int or not slot-39<=n<=slot-32 for n in slots):
         raise ValueError("Invalid finalized slots")
     selected=slots[-2:]
     blocks=[]
@@ -119,7 +123,7 @@ def sol_derive(s,now):
     if not 0<s["calls"]<=SOL_MAX or not s["received_at"]<=now or now-s["received_at"]>900:
         raise ValueError("Invalid Solana receipt")
     slots=s["slots"];anchor=s["finalized_slot"]
-    if slots!=sorted(set(slots)) or not slots or any(type(x) is not int or not anchor-7<=x<=anchor for x in slots):
+    if slots!=sorted(set(slots)) or not slots or any(type(x) is not int or not anchor-39<=x<=anchor-32 for x in slots):
         raise ValueError("Invalid slot range")
     if [x["slot"] for x in s["blocks"]]!=slots[-2:]:raise ValueError("Unexpected sample")
     rows=[];seen=set();missing=0;total=0;times=[]
@@ -135,7 +139,7 @@ def sol_derive(s,now):
             except ERRORS:changes=None
             if changes is None:missing+=1;continue
             if changes:rows.append({"signature":sig,"slot":x["slot"],"time":stamp,"owner_net_raw":{a:str(v) for a,v in changes.items()}})
-    return {"status":"sample_observed","asset":"ORCA","sampled_blocks":len(s["blocks"]),
+    return {"status":"sample_observed","asset":"ORCA","sample_offset_slots":32,"sampled_blocks":len(s["blocks"]),
             "transactions":total,"missing_or_failed_metadata":missing,"matched_transactions":len(rows),
             "window":[min(times),max(times)],"rows":rows,"calls":s["calls"],
             "exchange_netflow":None,"promotion_allowed":False}
