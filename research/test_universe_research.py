@@ -122,7 +122,7 @@ class UniversePipeline(unittest.TestCase):
         r=registry(rows,{"NEW":[("base","0x"+"1"*40)]})
         raw,out=collect_eth(r,T,C(),lambda:T+20,network="base")
         self.assertEqual(raw["chain_id"],8453)
-        self.assertEqual(raw["labels"],{})
+        self.assertTrue(all(x["chain_id"]==8453 for x in raw["labels"].values()))
         self.assertEqual(out["status"],"unavailable")
     def test_public_tag_attribution_separate_from_ownership(self):
         from research.universe_chain import research_labels,attribution
@@ -163,11 +163,57 @@ class UniversePipeline(unittest.TestCase):
         r=registry(rows,{"NEW":[("base","0x"+"1"*40)]})
         raw,out=collect_eth(r,T,C(),lambda:T+20,network="base")
         self.assertEqual(out["rows"]["NEW"]["status"],"observed_provisional")
-        self.assertIsNone(out["rows"]["NEW"]["tagged_flows"])
+        self.assertEqual(out["rows"]["NEW"]["tagged_flows"]["flows"]["upbit"]["status"],"no_labels")
         self.assertEqual(len(raw["headers"]),20)
     def test_catalog_cannot_override_known_ethereum_conflict(self):
         rows=derive(fixture(),T+30)["rows"]
         rows["LINK"]["chain"]["status"]="registry_conflict"
         r=registry(rows,{"LINK":[("ethereum","0x"+"1"*40)]})
         self.assertEqual(r["LINK"]["candidates"],[])
+
+    def test_authorized_rpc_only_and_chain_defaults(self):
+        from unittest.mock import patch
+        from research.universe_chain import rpc_url,EXTRA_EVM
+        with patch.dict("os.environ",{},clear=True):
+            self.assertIsNone(rpc_url("polygon"))
+            self.assertIsNone(rpc_url("bsc"))
+            self.assertEqual(EXTRA_EVM["bsc"][0],56)
+            self.assertEqual(EXTRA_EVM["avalanche"][0],43114)
+        with patch.dict("os.environ",{"SURGE_RPC_POLYGON":"https://example.invalid/key"}):
+            self.assertEqual(rpc_url("polygon"),"https://example.invalid/key")
+        with patch.dict("os.environ",{"SURGE_RPC_POLYGON":"http://example.invalid"}):
+            self.assertIsNone(rpc_url("polygon"))
+    def test_base_rotation_covers_all(self):
+        rows={str(i):{"candidates":[{"network":"base","address":"0x"+format(i+1,"040x"),"status":"candidate"}]} for i in range(70)}
+        plans=[ethereum_plan(rows,i*21600,"base") for i in range(6)]
+        self.assertTrue(all(len(p)==12 for p in plans))
+        self.assertEqual(len({a for p in plans for a,x in p}),70)
+    def test_label_scope_and_largest_logs(self):
+        from research.universe_chain import labels_for,large_transfers
+        a="0x"+"1"*40;b="0x"+"2"*40
+        self.assertEqual(labels_for("polygon"),{})
+        self.assertEqual(len(labels_for("base")),1)
+        self.assertTrue(all(x["chain_id"]==10 for x in labels_for("optimism").values()))
+        rows=[{"sender":a,"receiver":b,"amount_raw":str(n),"tx_hash":"tx","log_index":i} for i,n in enumerate((2,5,3))]
+        r=large_transfers(rows,18)
+        self.assertEqual(r["gross_raw"],"10")
+        self.assertEqual(r["top_logs"][0]["amount_raw"],"5")
+        self.assertEqual(r["largest_share"],.5)
+    def test_catalog_alias_provenance(self):
+        from research.universe_catalog import match
+        rows={"LDO":{"name":"Lido DAO"}}
+        r,s=match(rows,[{"id":"lido","symbol":"ldo","name":"Lido DAO Token","platforms":{"ethereum":"0x"+"1"*40}}])
+        self.assertEqual(s["per_asset"]["LDO"],"alias_candidate")
+        self.assertEqual(s["evidence"]["LDO"]["method"],"reviewed_alias_symbol")
+    def test_multi_receipt_budget_and_recall(self):
+        from research.universe_research_grade import select_many,aggregate
+        now=100000;slot=int((now-14400-600)//21600)-1
+        rows=[{"pub":(slot-1)*21600+100,"artifact_id":1},{"pub":slot*21600+100,"artifact_id":2}]
+        self.assertEqual(len(select_many(rows,now)),2)
+        p=predict(fixture(),{"rows":{}},T+30)
+        g=grade(p,T+31,T+20000,lambda *a:{},lambda x:None,max_calls=0)
+        self.assertEqual(g["calls"],0)
+        m=aggregate([g,g])["900"]
+        self.assertEqual(m["whole_universe"]["unknown"],2*p["markets"])
+        self.assertIsNone(m["observed_recall"])
 if __name__=="__main__":unittest.main()
