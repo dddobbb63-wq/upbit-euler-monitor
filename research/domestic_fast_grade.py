@@ -24,6 +24,7 @@ WORKFLOW=".github/workflows/domestic-fast.yml"
 COMBINED=".github/workflows/universe-research.yml"
 MAX_CALLS=500
 MAX_ARCHIVE=64*1024*1024
+MATCH_OFFSET=95*60  # 01:35, 07:35, 13:35, 19:35 UTC; combined capture at :37
 
 def compare(p,outcomes,combined=None):
     if set(outcomes)!=set(p["rows"]):raise ValueError("Incomplete outcomes")
@@ -85,16 +86,17 @@ def load(repo,now):
     # A fixed six-hour slot, chosen without observing outcomes. At most 100 metadata rows.
     slot=int((now-max(HORIZONS)-600)//21600)-1
     runs=api(f"repos/{repo}/actions/workflows/domestic-fast.yml/runs?status=success&per_page=100")["workflow_runs"]
+    target=slot*21600+MATCH_OFFSET
     candidates=[];excluded=[]
     for r in runs:
         try:
             if not trusted(r,rid,branch,WORKFLOW):continue
             start=utc(r["run_started_at"]).timestamp()
-            if not slot*21600-300<=start<(slot+1)*21600:continue
+            if not target<=start<target+STEP:continue
             aa=artifacts(repo,r,f"domestic-fast-intent-{r['id']}-1",MAX_ARCHIVE)
             if len(aa)!=1:continue
             pub=utc(aa[0]["created_at"]).timestamp()+1
-            if int(pub//21600)!=slot or now<next_open(pub,STEP)+max(HORIZONS)+60:continue
+            if not target<=pub<=target+MAX_LAG+60 or now<next_open(pub,STEP)+max(HORIZONS)+60:continue
             candidates.append((pub,aa[0]["id"],r,aa[0]))
         except (OSError,RuntimeError,subprocess.SubprocessError)+ERRORS as e:excluded.append({"run_id":r["id"],"reason":type(e).__name__})
     if not candidates:return None,excluded
@@ -104,7 +106,7 @@ def load(repo,now):
         a,z=download(repo,a,r,rid,MAX_ARCHIVE)
         files=members(z,{"snapshot.json":64*1024*1024,"prediction.json":8*1024*1024})
         s,p=[json.loads(files[k]) for k in ("snapshot.json","prediction.json")]
-        if p["mode"]!=MODE or p["status"]!="ready" or p!=predict(s,p["generated_at"]) or not p["cutoff"]<=p["generated_at"]<=pub<=now or pub-p["cutoff"]>MAX_LAG+60:
+        if p["cutoff"]!=target or p["mode"]!=MODE or p["status"]!="ready" or p!=predict(s,p["generated_at"]) or not p["cutoff"]<=p["generated_at"]<=pub<=now or pub-p["cutoff"]>MAX_LAG+60:
             raise ValueError("Invalid receipt")
         combined,combined_pub=load_combined(repo,rid,branch,p,now)
         return {"prediction":p,"pub":pub,"artifact_id":aid,"run_id":r["id"],"combined":combined,"combined_pub":combined_pub},excluded
@@ -140,7 +142,7 @@ def main():
     root=Path("domestic-grade-output");root.mkdir(exist_ok=False)
     now=time.time();row,excluded=load(os.environ["GITHUB_REPOSITORY"],now)
     out={"status":"no_mature_verified_receipt","excluded":excluded,"promotion_allowed":False,
-         "combined_comparison":"not_matched_in_this_run"}
+         "combined_comparison":"not_matched_in_this_run","selection":"fixed 01:35/07:35/13:35/19:35 UTC cutoff; no outcome-based replacement"}
     if row:
         g=grade(row["prediction"],row["pub"],now,row["combined"],row["combined_pub"])
         if row["combined"] is not None:out["combined_comparison"]="matched_cutoff_common_entry"
