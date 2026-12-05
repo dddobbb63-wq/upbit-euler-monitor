@@ -12,7 +12,7 @@ from research.full_universe_monitor import collect,derive,plan,VENUES,ERRORS
 from research.universe_discovery import capture as inventory_capture,request
 from research.aligned_okx_history import Client as InventoryClient,data
 from research.identity_spot import mapping
-from research.universe_chain import registry,collect_eth
+from research.universe_chain import registry,collect_eth,collect_samples
 from research.wallet_reaction import reactions,HORIZONS
 from surge.cross_venue import STEP,normalize,fetch_pair
 from surge.integrated_shadow import digest
@@ -86,6 +86,7 @@ def predict(s,chain,now):
             "source_sha256":digest(s),"chain_sha256":digest(chain),"markets":len(rows),
             "coverage":r["states"],"chain_candidates":dict(Counter(c["network"] for x in ledger.values() for c in x["candidates"])),
             "chain_observed":sum(w["status"]=="observed_provisional" for w in chain["rows"].values()),
+            "sampled_networks":{n:{"status":z["status"],"assets":len(z["assets"]),"calls":z["calls"]} for n,z in chain.get("sampled_networks",{}).items()},
             "eligible":sum(x["eligible"] for x in rows.values()),"alerts":sum(x["research_alert"] for x in rows.values()),
             "rows":rows,"promotion_allowed":False}
 
@@ -133,6 +134,8 @@ def main():
     s=collect(inventory_fn=lambda:inventory_capture(InventoryClient(inventory_request)))
     r=derive(s,time.time());ledger=registry(r["rows"])
     raw,chain=collect_eth(ledger,r["cutoff"])
+    sample_raw,samples=collect_samples(ledger)
+    raw["sampled_networks"]=sample_raw;chain["sampled_networks"]=samples
     p=predict(s,chain,time.time())
     for n,x in (("snapshot",s),("chain_raw",raw),("chain_summary",chain),("prediction",p)):
         (root/(n+".json")).write_text(json.dumps(x,allow_nan=False),encoding="utf-8")
