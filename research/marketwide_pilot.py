@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from dataclasses import asdict
 from research.marketwide_spot import capture as spot_capture,derive as spot_derive
-from research.expanded_chain import collect as chain_capture,derive as chain_derive,CONTRACTS
+from research.expanded_chain import collect as chain_capture,derive as chain_derive,CONTRACTS,ChainCollectionError
 from research.identity_spot import plan as spot_plan
 from research.aligned_okx_history import data
 from surge.cross_venue import normalize,STEP,fetch_pair
@@ -23,7 +23,8 @@ ERRORS=(ValueError,KeyError,TypeError,IndexError,AttributeError,OverflowError)
 def capture():
     chain=None;error=None
     try:chain=chain_capture()
-    except (OSError,RuntimeError)+ERRORS as e:error=type(e).__name__
+    except ChainCollectionError as e:error=e.details
+    except (OSError,RuntimeError)+ERRORS as e:error={"error":type(e).__name__,"stage":"validation"}
     return {"chain":chain,"chain_error":error,"spot":spot_capture()}
 
 def predict(s,now):
