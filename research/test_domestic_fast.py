@@ -1,6 +1,6 @@
 import unittest
 from research.domestic_fast import features,rules,inventory,collect,predict,order,MAX_LAG
-from research.domestic_fast_grade import compare,grade
+from research.domestic_fast_grade import compare,grade,miss_attribution
 from research.test_universe_discovery import T,domestic
 from surge.cross_venue import Bar,STEP,iso
 from research.wallet_reaction import HORIZONS
@@ -136,4 +136,29 @@ class DomesticFast(unittest.TestCase):
         delay=validation_delay(T+200)
         self.assertEqual(cutoff_at(T+200+delay),T+STEP)
         self.assertEqual(validation_delay(T+200+delay),0)
+    def test_miss_attribution_full_universe(self):
+        p=predict(fixture(),T+50)
+        out={a:{str(h):{"status":"observed","hit_5pct":True} for h in HORIZONS} for a in p["rows"]}
+        r=miss_attribution(p,out)["900"]["domestic"]
+        self.assertEqual(r["known_missed_count"],2)
+        self.assertEqual(r["by_reason"]["selected"]["positive"],1)
+        self.assertEqual(r["by_reason"]["inventory_caution"]["positive"],1)
+        self.assertEqual(r["by_reason"]["inventory_excluded_reference_or_peg"]["positive"],1)
+    def test_miss_attribution_unknown_not_negative(self):
+        p=predict(fixture(),T+50)
+        out={a:{str(h):{"status":"unknown"} for h in HORIZONS} for a in p["rows"]}
+        r=miss_attribution(p,out)["900"]["domestic"]
+        self.assertEqual(r["known_missed_count"],0)
+        self.assertEqual(r["unknown_count"],3)
+        self.assertRaises(ValueError,miss_attribution,p,{})
+    def test_miss_attribution_rule_and_data(self):
+        p=predict(fixture(),T+50)
+        r=p["rows"]["NEW"]
+        r["alerts"]["domestic"]=False;r["signals"]["domestic"]=False
+        out={a:{str(h):{"status":"observed","hit_5pct":True} for h in HORIZONS} for a in p["rows"]}
+        self.assertEqual(miss_attribution(p,out)["900"]["domestic"]["by_reason"]["rule_rejected"]["positive"],1)
+        r["eligible"]=False;r["data_status"]="insufficient"
+        self.assertEqual(miss_attribution(p,out)["900"]["domestic"]["by_reason"]["data_insufficient"]["positive"],1)
+        r["eligible"]=True;r["data_status"]="ready";r["signals"]["domestic"]=None
+        self.assertEqual(miss_attribution(p,out)["900"]["domestic"]["by_reason"]["feature_missing"]["positive"],1)
 if __name__=="__main__":unittest.main()

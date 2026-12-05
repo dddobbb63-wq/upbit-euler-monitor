@@ -26,6 +26,45 @@ MAX_CALLS=500
 MAX_ARCHIVE=64*1024*1024
 MATCH_OFFSET=95*60  # 01:35, 07:35, 13:35, 19:35 UTC; combined capture at :37
 
+def miss_attribution(p,outcomes):
+    """Mutually exclusive pre-outcome decisions, evaluated over every listed asset."""
+    if set(outcomes)!=set(p["rows"]):raise ValueError("Incomplete outcomes")
+    result={}
+    for h in map(str,HORIZONS):
+        by_rule={}
+        for rule in RULES:
+            counts={};missed=[]
+            for a,r in sorted(p["rows"].items()):
+                signal=r["signals"][rule]
+                if r["alerts"][rule]:
+                    reason="selected"
+                elif r["status"]!="inventory_ready":
+                    reason="inventory_"+r["status"]
+                elif r["data_status"]!="ready":
+                    reason="data_"+r["data_status"]
+                elif not r["eligible"]:
+                    reason="ineligible"
+                elif signal is None:
+                    reason="feature_missing"
+                elif signal is False:
+                    reason="rule_rejected"
+                else:
+                    raise ValueError("Inconsistent alert decision")
+                o=outcomes[a][h]
+                if o["status"]=="observed":
+                    if type(o["hit_5pct"]) is not bool:raise ValueError("Invalid label")
+                    label="positive" if o["hit_5pct"] else "negative"
+                else:label="unknown"
+                c=counts.setdefault(reason,dict.fromkeys(("positive","negative","unknown"),0))
+                c[label]+=1
+                if label=="positive" and reason!="selected":
+                    missed.append({"asset":a,"reason":reason})
+            by_rule[rule]={"by_reason":counts,"known_missed":missed,
+                "known_missed_count":len(missed),
+                "unknown_count":sum(c["unknown"] for c in counts.values())}
+        result[h]=by_rule
+    return result
+
 def compare(p,outcomes,combined=None):
     if set(outcomes)!=set(p["rows"]):raise ValueError("Incomplete outcomes")
     if combined is not None and (combined["cutoff"]!=p["cutoff"] or set(combined["rows"])!=set(p["rows"])):
@@ -74,7 +113,7 @@ def grade(p,pub,now,combined=None,combined_pub=None,fetch=fetch_pair,sleep=time.
             finally:sleep(.25)
         outcomes[a]=reactions(b,entry)
     return {"entry":entry,"calls":calls,"halted":halt,"metrics":compare(p,outcomes,combined),
-            "outcomes":outcomes,"promotion_allowed":False}
+            "outcomes":outcomes,"miss_attribution":miss_attribution(p,outcomes),"promotion_allowed":False}
 
 def trusted(r,rid,branch,path):
     return (r["conclusion"]=="success" and r["event"] in ("schedule","workflow_dispatch")

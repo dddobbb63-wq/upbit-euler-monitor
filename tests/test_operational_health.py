@@ -21,3 +21,20 @@ class OperationalHealthTests(unittest.TestCase):
     def test_publish_skipped(self):
         r=diagnose(REPORT,[dict(RUN,jobs=[{'name':'scan','steps':[{'name':'Collect and score Surge','conclusion':'success'}]}])],T+3000)
         self.assertIn('publication_not_confirmed',r['findings'])
+
+    def test_stale_during_active_run_is_not_healthy(self):
+        run=dict(RUN,status='in_progress',conclusion=None,created_at='2026-12-01T09:50:00Z',run_started_at='2026-12-01T09:51:00Z')
+        r=diagnose(REPORT,[run],T+6720)
+        self.assertEqual(r['status'],'degraded')
+        self.assertFalse(r['report_fresh'])
+        self.assertEqual(r['collector_timing']['queue_age_seconds'],60)
+        self.assertEqual(r['collector_timing']['active_runtime_seconds'],60)
+        self.assertIn('run_in_progress',r['findings'])
+    def test_active_timeout_separate_from_schedule_age(self):
+        run=dict(RUN,status='in_progress',conclusion=None,run_started_at='2026-12-01T08:21:00Z')
+        r=diagnose(REPORT,[run],T+2700)
+        self.assertIn('run_overdue',r['findings'])
+        self.assertTrue(r['report_fresh'])
+    def test_invalid_run_chronology(self):
+        with self.assertRaises(ValueError):
+            diagnose(REPORT,[dict(RUN,run_started_at='2026-12-01T08:19:00Z')],T+3000)
