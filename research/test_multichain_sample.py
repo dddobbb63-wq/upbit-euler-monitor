@@ -29,6 +29,12 @@ class MultichainSample(unittest.TestCase):
     def test_owner_level_transfer(self):
         t=tx([token(A,10),token(B,0,1)],[token(A,4),token(B,6,1)])
         self.assertEqual(sol_changes(t),{A:-6,B:6})
+    def test_version_one_balance_schema(self):
+        t=tx([token(A,10)],[token(B,10)])
+        t["version"]=1
+        self.assertEqual(sol_changes(t),{A:-10,B:10})
+        t["version"]=2
+        with self.assertRaises(ValueError):sol_changes(t)
     def test_internal_owner_net_zero(self):
         t=tx([token(A,10)],[token(A,0),token(A,10,1)])
         self.assertEqual(sol_changes(t),{})
