@@ -6,6 +6,7 @@ No assumed negative external signals when no matching external capture exists.
 import json
 import time
 import os
+import subprocess
 from pathlib import Path
 from collections import Counter
 from urllib.error import HTTPError
@@ -95,7 +96,7 @@ def load(repo,now):
             pub=utc(aa[0]["created_at"]).timestamp()+1
             if int(pub//21600)!=slot or now<next_open(pub,STEP)+max(HORIZONS)+60:continue
             candidates.append((pub,aa[0]["id"],r,aa[0]))
-        except (OSError,RuntimeError)+ERRORS as e:excluded.append({"run_id":r["id"],"reason":type(e).__name__})
+        except (OSError,RuntimeError,subprocess.SubprocessError)+ERRORS as e:excluded.append({"run_id":r["id"],"reason":type(e).__name__})
     if not candidates:return None,excluded
     pub,aid,r,a=min(candidates,key=lambda x:x[:2])
     try:
@@ -105,9 +106,35 @@ def load(repo,now):
         s,p=[json.loads(files[k]) for k in ("snapshot.json","prediction.json")]
         if p["mode"]!=MODE or p["status"]!="ready" or p!=predict(s,p["generated_at"]) or not p["cutoff"]<=p["generated_at"]<=pub<=now or pub-p["cutoff"]>MAX_LAG+60:
             raise ValueError("Invalid receipt")
-        return {"prediction":p,"pub":pub,"artifact_id":aid,"run_id":r["id"]},excluded
+        combined,combined_pub=load_combined(repo,rid,branch,p,now)
+        return {"prediction":p,"pub":pub,"artifact_id":aid,"run_id":r["id"],"combined":combined,"combined_pub":combined_pub},excluded
     except (OSError,RuntimeError)+ERRORS as e:
         excluded.append({"run_id":r["id"],"reason":type(e).__name__});return None,excluded
+
+def load_combined(repo,rid,branch,p,now):
+    runs=api(f"repos/{repo}/actions/workflows/universe-research.yml/runs?status=success&per_page=20")["workflow_runs"]
+    candidates=[]
+    for r in runs:
+        try:
+            if not trusted(r,rid,branch,COMBINED):continue
+            start=utc(r["run_started_at"]).timestamp()
+            if not p["cutoff"]<=start<=p["cutoff"]+900:continue
+            aa=artifacts(repo,r,f"universe-research-intent-{r['id']}-1",MAX_ARCHIVE)
+            if len(aa)!=1:continue
+            pub=utc(aa[0]["created_at"]).timestamp()+1
+            if pub>p["cutoff"]+900 or now<next_open(pub,STEP)+max(HORIZONS)+60:continue
+            verify_code(repo,r["head_sha"])
+            a,z=download(repo,aa[0],r,rid,MAX_ARCHIVE)
+            raw=members(z,{"snapshot.json":96*1024*1024,"chain_raw.json":64*1024*1024,
+                           "chain_summary.json":8*1024*1024,"prediction.json":8*1024*1024})
+            s,c,q=[json.loads(raw[k]) for k in ("snapshot.json","chain_summary.json","prediction.json")]
+            if q["cutoff"]!=p["cutoff"] or q["status"]!="ready" or set(q["rows"])!=set(p["rows"]):continue
+            if not q["cutoff"]<=q["generated_at"]<=pub or q!=combined_predict(s,c,q["generated_at"]):continue
+            candidates.append((pub,a["id"],q))
+        except (OSError,RuntimeError,subprocess.SubprocessError)+ERRORS:continue
+    if not candidates:return None,None
+    pub,_,q=min(candidates,key=lambda x:x[:2])
+    return q,pub
 
 def main():
     root=Path("domestic-grade-output");root.mkdir(exist_ok=False)
@@ -115,7 +142,8 @@ def main():
     out={"status":"no_mature_verified_receipt","excluded":excluded,"promotion_allowed":False,
          "combined_comparison":"not_matched_in_this_run"}
     if row:
-        g=grade(row["prediction"],row["pub"],now)
+        g=grade(row["prediction"],row["pub"],now,row["combined"],row["combined_pub"])
+        if row["combined"] is not None:out["combined_comparison"]="matched_cutoff_common_entry"
         out.update(status="research_grade",run_id=row["run_id"],artifact_id=row["artifact_id"],grade=g)
     (root/"summary.json").write_text(json.dumps(out,allow_nan=False),encoding="utf-8")
     print("DOMESTIC_GRADE "+json.dumps({**out,"grade":{k:v for k,v in out.get("grade",{}).items() if k!="outcomes"}},allow_nan=False),flush=True)
