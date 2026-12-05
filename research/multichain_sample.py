@@ -92,11 +92,11 @@ def sol_capture(c):
         blocks.append({"slot":n,"block":b})
     return {"finalized_slot":slot,"slots":slots,"blocks":blocks,"received_at":time.time(),"calls":c.calls}
 
-def token_balances(rows):
+def token_balances(rows,mint=ORCA):
     if not isinstance(rows,list):raise ValueError("Missing token balance metadata")
     out={};seen=set()
     for r in rows:
-        if r["mint"]!=ORCA:continue
+        if r["mint"]!=mint:continue
         i=r["accountIndex"]
         if type(i) is not int or i<0 or i in seen:raise ValueError("Duplicate account")
         seen.add(i);owner=sol_key(r["owner"])
@@ -106,12 +106,12 @@ def token_balances(rows):
         out[i]=(owner,unsigned(q["amount"]),d)
     return out
 
-def sol_changes(tx):
+def sol_changes(tx,mint=ORCA):
     if type(tx.get("version","legacy")) is bool or tx.get("version","legacy") not in ("legacy",0,1):raise ValueError("Unsupported transaction version")
     m=tx["meta"]
     if not isinstance(m,dict) or "err" not in m or m["err"] is not None:return None
     if m.get("preTokenBalances") is None or m.get("postTokenBalances") is None:return None
-    before=token_balances(m["preTokenBalances"]);after=token_balances(m["postTokenBalances"])
+    before=token_balances(m["preTokenBalances"],mint);after=token_balances(m["postTokenBalances"],mint)
     decimals={r[2] for r in list(before.values())+list(after.values())}
     if len(decimals)>1:raise ValueError("Inconsistent decimals")
     # Owner-level net changes within one transaction, not transfers between owners.
@@ -120,7 +120,7 @@ def sol_changes(tx):
     for owner,q,_ in after.values():by[owner]+=q
     return {k:v for k,v in by.items() if v}
 
-def sol_derive(s,now):
+def sol_derive(s,now,mint=ORCA):
     if not 0<s["calls"]<=SOL_MAX or not s["received_at"]<=now or now-s["received_at"]>900:
         raise ValueError("Invalid Solana receipt")
     slots=s["slots"];anchor=s["finalized_slot"]
@@ -142,14 +142,14 @@ def sol_derive(s,now):
                 quality["missing_metadata"]+=1;continue
             if m["err"] is not None:
                 quality["failed"]+=1;continue
-            try:changes=sol_changes(tx)
+            try:changes=sol_changes(tx,mint)
             except ERRORS:
                 quality["invalid_metadata"]+=1;continue
             if changes is None:
                 quality["missing_metadata"]+=1;continue
             quality["complete"]+=1
             if changes:rows.append({"signature":sig,"slot":x["slot"],"time":stamp,"owner_net_raw":{a:str(v) for a,v in changes.items()}})
-    return {"status":"sample_observed","asset":"ORCA","sample_offset_slots":32,"sampled_blocks":len(s["blocks"]),
+    return {"status":"sample_observed","asset":"ORCA" if mint==ORCA else None,"mint":mint,"sample_offset_slots":32,"sampled_blocks":len(s["blocks"]),
             "transactions":total,"missing_or_failed_metadata":total-quality["complete"],"matched_transactions":len(rows),
             "quality":quality,"complete_sample_fraction":quality["complete"]/total if total else None,
             "sampled_slots":[x["slot"] for x in s["blocks"]],
@@ -175,13 +175,15 @@ def stamp(x):
     if d.tzinfo is None:raise ValueError("Missing timezone")
     return d.timestamp()
 
-def sui_derive(s,now):
+def sui_derive(s,now,types_map=None):
+    types_map=SUI_TYPES if types_map is None else types_map
     if s["calls"]!=SUI_MAX or not s["received_at"]<=now or now-s["received_at"]>900:raise ValueError("Invalid Sui receipt")
     d=s["data"];cp=d["checkpoint"];end=stamp(cp["timestamp"]);seq=int(cp["sequenceNumber"])
     if seq<0 or not now-900<=end<=s["received_at"]:raise ValueError("Invalid checkpoint")
     conn=d["transactions"];nodes=conn["nodes"]
     if not isinstance(nodes,list) or not 0<len(nodes)<=20:raise ValueError("Invalid sample size")
-    seen=set();rows={a:[] for a in SUI_TYPES};types={coin_type(v):a for a,v in SUI_TYPES.items()}
+    seen=set();rows={a:[] for a in types_map};types={coin_type(v):a for a,v in types_map.items()}
+    if None in types or len(types)!=len(types_map):raise ValueError("Invalid or duplicate coin types")
     quality=dict(failed=0,missing_metadata=0,truncated=0,invalid_metadata=0,complete=0)
     times=[]
     for tx in nodes:
