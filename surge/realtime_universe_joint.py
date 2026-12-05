@@ -17,13 +17,19 @@ from surge.realtime_joint import combine
 from surge.realtime_universe_smoke import InventorySink
 from surge.realtime_rotation import atomic,plan
 
-MAX_EVENTS=600000
+MAX_EVENTS=2000000
+MAX_SECONDS=3000
+
+def event_budget(seconds):
+    if type(seconds) is not int or not 90<=seconds<=MAX_SECONDS:raise ValueError('Invalid duration')
+    return min(MAX_EVENTS,max(600000,seconds*600))
 
 class TapeSink(InventorySink):
-    def __init__(self,markets,tape):
+    def __init__(self,markets,tape,heartbeat=None):
         super().__init__(markets)
         self.tape=tape;self.session=str(uuid.uuid4())
         self.first=self.last=None;self.unique=0
+        self.heartbeat=heartbeat;self.last_flush=time.monotonic();self.events=0
     def write(self,line):
         event=json.loads(line)
         if event['type']=='trade':
@@ -33,7 +39,10 @@ class TapeSink(InventorySink):
                 self.first=t[3] if self.first is None else min(self.first,t[3])
                 self.last=t[3] if self.last is None else max(self.last,t[3])
                 self.unique+=1
-        super().write(line)
+        super().write(line);self.events+=1
+        if time.monotonic()-self.last_flush>=30:
+            self.tape.db.commit();self.last_flush=time.monotonic()
+            if self.heartbeat is not None:atomic(self.heartbeat,{'status':'capturing','updated_at':time.time(),'accepted_events':self.events,'unique_trades':self.unique})
 
 def verification_plan(trade,book,observations,limit,slot):
     if type(limit) is not int or not 1<=limit<=MAX_MARKETS or type(slot) is not int or slot<0:
@@ -77,15 +86,21 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--seconds',type=int,default=120);p.add_argument('--limit',type=int,default=8)
     p.add_argument('--slot',type=int,default=0);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-    if not 90<=a.seconds<=900 or not 1<=a.limit<=MAX_MARKETS or a.slot<0:p.error('90..900s, 1..24 checks, nonnegative slot')
+    if not 90<=a.seconds<=MAX_SECONDS or not 1<=a.limit<=MAX_MARKETS or a.slot<0:p.error('90..3000s, 1..24 checks, nonnegative slot')
     markets=plan(list(Upbit().markets()),0)['universe']
     if not 1<=len(markets)<=500:raise ValueError('Inventory exceeds pilot budget')
     a.output.mkdir(parents=True,exist_ok=False)
-    tape=Tape(a.output/'tape.sqlite3');sink=TapeSink(markets,tape)
+    heartbeat=a.output/'heartbeat.json'
+    atomic(heartbeat,{'status':'capturing','updated_at':time.time(),'market_count':len(markets)})
+    tape=Tape(a.output/'tape.sqlite3');sink=TapeSink(markets,tape,heartbeat)
     try:
-        b=asyncio.run(capture(set(markets),a.seconds,sink,max_events=MAX_EVENTS,isolate_invalid_books=True))
+        b=asyncio.run(capture(set(markets),a.seconds,sink,max_events=event_budget(a.seconds),isolate_invalid_books=True))
+        atomic(heartbeat,{'status':'reconciling','updated_at':time.time(),'unique_trades':sink.unique})
         result=assemble(Upbit(),sink,b,a.limit,a.slot)
         atomic(a.output/'report.json',result)
+    except Exception as exc:
+        atomic(heartbeat,{'status':'failed','updated_at':time.time(),'reason':type(exc).__name__})
+        raise
     finally:tape.close()
     j=result['joint'];c=result['checked'];tr=result['trade']
     summary={'status':result['status'],'market_count':len(markets),'event_count':b['event_count'],
@@ -96,7 +111,10 @@ def main():
              'rest_checked':sum(r['status']=='checked' for r in c['rows']) if c else 0,
              'matched_minutes':sum(r.get('counts',{}).get('aggregate_match',0) for r in c['rows']) if c else 0,
              'joint_counts':j['counts'] if j else {},'promotion_allowed':False}
+    summary['checked_15m_windows']=sum((r.get('accumulation_research') or {}).get('15',{}).get('status')=='aggregate_checked_research' for r in c['rows']) if c else 0
+    summary['capture_budget']=event_budget(a.seconds)
     atomic(a.output/'summary.json',summary)
+    atomic(heartbeat,{'status':'completed' if result['status']=='diagnostic' and summary['matched_minutes'] else 'incomplete','updated_at':time.time(),'summary':summary})
     print('UNIVERSE_JOINT '+json.dumps(summary,allow_nan=False),flush=True)
     if result['status']!='diagnostic' or not summary['rest_checked'] or not summary['matched_minutes']:
         raise RuntimeError('Incomplete pipeline evidence')

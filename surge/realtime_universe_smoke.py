@@ -45,9 +45,12 @@ def main():
     if len(markets)>500:raise ValueError('Inventory exceeds pilot budget')
     sink=InventorySink(markets)
     start=time.monotonic()
-    result=sink.summary(asyncio.run(capture(set(markets),a.seconds,sink)))
+    raw=asyncio.run(capture(set(markets),a.seconds,sink,isolate_invalid_books=True))
+    result=sink.summary(raw)
+    result['rejected_book_events']=raw['rejected_book_events']
+    result['received_event_count']=raw['received_event_count']
     result['elapsed_seconds']=time.monotonic()-start
     atomic(a.output,result)
     print('UNIVERSE_WS '+json.dumps({k:v for k,v in result.items() if k!='rows'}),flush=True)
-    if not result['states'].get('both_observed'):raise RuntimeError('No simultaneous trade/book observation')
+    if result['termination']!='duration_limit' or not result['states'].get('both_observed'):raise RuntimeError('No simultaneous trade/book observation')
 if __name__=='__main__':main()

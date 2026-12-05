@@ -208,7 +208,7 @@ class Tracker:
 
 
 async def capture(markets, seconds, raw, *, max_events=MAX_EVENTS, isolate_invalid_books=False):
-    if type(max_events) is not int or not 1<=max_events<=600000:
+    if type(max_events) is not int or not 1<=max_events<=2000000:
         raise ValueError('Invalid event budget')
     from websockets.asyncio.client import connect
     from websockets.exceptions import ConnectionClosed
