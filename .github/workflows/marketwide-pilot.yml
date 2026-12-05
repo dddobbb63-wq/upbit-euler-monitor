@@ -1,0 +1,95 @@
+name: Marketwide fifty-asset prospective pilot
+on:
+  schedule:
+    - cron: '17 1,7,13,19 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'research/marketwide_*.py'
+      - 'research/expanded_chain.py'
+      - 'research/test_marketwide_pilot.py'
+      - '.github/workflows/marketwide-pilot.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: marketwide-pilot-${{ github.event_name == 'pull_request' && format('pr-{0}',github.event.number) || 'main' }}
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_marketwide_pilot research.test_adaptive_coverage research.test_identity_spot research.test_universe_discovery research.test_family_auto research.test_family_comparison research.test_wallet_reaction research.test_wallet_coverage research.test_wallet_spot_alignment research.test_coinbase_forward research.test_cross_oi_diagnostic research.test_aligned_coverage research.test_aligned_okx_history -v
+      - run: python -m unittest discover -s research -p 'test_sparse*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_onchain*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_wallet_boundary.py' -v
+  diagnostic:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-15-marketwide-pilot'
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m research.marketwide_pilot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketwide-pilot-diagnostic
+          path: marketwide-pilot-output/*.json
+          retention-days: 90
+          if-no-files-found: error
+  capture:
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m research.marketwide_auto capture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketwide-intent-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            marketwide-capture/snapshot.json
+            marketwide-capture/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  grade:
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    needs: [regression,capture]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m research.marketwide_auto grade
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketwide-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: marketwide-grade/summary.json
+          retention-days: 90
+          if-no-files-found: error
