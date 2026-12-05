@@ -87,7 +87,7 @@ def sol_capture(c):
     selected=slots[-2:]
     blocks=[]
     for n in selected:
-        b=c.rpc("getBlock",[n,{"commitment":"finalized","encoding":"json","transactionDetails":"full","rewards":False,"maxSupportedTransactionVersion":0}])
+        b=c.rpc("getBlock",[n,{"commitment":"finalized","encoding":"json","transactionDetails":"full","rewards":False,"maxSupportedTransactionVersion":1}])
         if b is None:raise ValueError("Missing finalized block")
         blocks.append({"slot":n,"block":b})
     return {"finalized_slot":slot,"slots":slots,"blocks":blocks,"received_at":time.time(),"calls":c.calls}
@@ -107,6 +107,7 @@ def token_balances(rows):
     return out
 
 def sol_changes(tx):
+    if tx.get("version","legacy") not in ("legacy",0,1):raise ValueError("Unsupported transaction version")
     m=tx["meta"]
     if m is None or m.get("err") is not None:return None
     if m.get("preTokenBalances") is None or m.get("postTokenBalances") is None:return None
