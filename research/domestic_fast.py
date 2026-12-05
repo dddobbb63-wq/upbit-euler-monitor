@@ -5,7 +5,7 @@ import json
 import re
 import time
 import threading
-from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request,urlopen
 from urllib.parse import urlencode
 from collections import Counter
@@ -25,7 +25,7 @@ MAX_LAG=240
 PACE=.16
 WORKERS=6
 CLOSE_GRACE=10
-MIN_START_HEADROOM=175
+MIN_START_HEADROOM=100
 MAX_BODY=4*1024*1024
 RESTRICTED={401,403,418,429,451}
 RULES=("domestic","accelerated","breakout")
@@ -150,9 +150,10 @@ def predict(s,now):
         return {"mode":MODE,"cutoff":t,"generated_at":now,"status":s["capture_status"],"source_sha256":digest(s),
                 "markets":None,"calls":s["calls"],"halted":s["halted"],"data_states":{},"eligible":0,
                 "alerts":dict.fromkeys(RULES,0),"rows":{},"promotion_allowed":False}
-    if type(t) is not int or t%STEP or not t<=s["inventory_received_at"]<=now or not 1<=s["calls"]<=MAX_CALLS:raise ValueError("Chronology or budget")
+    if type(t) is not int or t%STEP or not t<=s["inventory_received_at"]<=now or type(s["calls"]) is not int or not 1<=s["calls"]<=MAX_CALLS:raise ValueError("Chronology or budget")
     inv=inventory(s["inventory"])
     if set(s["records"])!=set(inv):raise ValueError("Incomplete universe")
+    if s["calls"]!=1+sum(r["status"] not in ("deadline","venue_halted","budget") for r in s["records"].values()):raise ValueError("Call ledger mismatch")
     rows={}
     for a,x in inv.items():
         r=s["records"][a];f=None;status=r["status"]
