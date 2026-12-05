@@ -81,7 +81,7 @@ def choose(rows,limit):
     return sorted(rows,key=lambda r:(-priority(r),r['market']))[:limit]
 
 
-def reconcile(client, db, report, limit=MAX_MARKETS):
+def reconcile(client, db, report, limit=MAX_MARKETS, *, selection=None):
     if not 1<=limit<=MAX_MARKETS or report.get('mode')!='research_only':
         raise ValueError('Invalid research report or budget')
     end=report['closed_end_ms'];decision=report['decision_at_ms']
@@ -92,7 +92,12 @@ def reconcile(client, db, report, limit=MAX_MARKETS):
     rows=report['rows']
     if len({r['market'] for r in rows})!=len(rows):
         raise ValueError('Duplicate market')
-    selected=choose(rows,limit)
+    if selection is None:selected=choose(rows,limit)
+    else:
+        by_market={r['market']:r for r in rows}
+        if len(selection)>limit or len(set(selection))!=len(selection) or not set(selection)<=set(by_market):
+            raise ValueError('Invalid explicit reconciliation selection')
+        selected=[by_market[m] for m in selection]
     output=[]
     for row in selected:
         m=row['market']

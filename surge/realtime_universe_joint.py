@@ -1,0 +1,101 @@
+"""Whole-market single-socket flow/book pilot with bounded verification.
+Every listed market gets a row; unchecked data is not a negative signal.
+"""
+import argparse
+import asyncio
+from collections import Counter
+import json
+import math
+from pathlib import Path
+import time
+import uuid
+from surge.market import Upbit
+from surge.orderbook_research import capture
+from surge.realtime_trades import Tape,report
+from surge.realtime_reconcile import reconcile,MAX_MARKETS
+from surge.realtime_joint import combine
+from surge.realtime_universe_smoke import InventorySink
+from surge.realtime_rotation import atomic,plan
+
+MAX_EVENTS=600000
+
+class TapeSink(InventorySink):
+    def __init__(self,markets,tape):
+        super().__init__(markets)
+        self.tape=tape;self.session=str(uuid.uuid4())
+        self.first=self.last=None;self.unique=0
+    def write(self,line):
+        event=json.loads(line)
+        if event['type']=='trade':
+            t=tuple(event['trade'])
+            if t[0] not in self.markets:raise ValueError('Unexpected trade market')
+            if self.tape.add(t,self.session):
+                self.first=t[3] if self.first is None else min(self.first,t[3])
+                self.last=t[3] if self.last is None else max(self.last,t[3])
+                self.unique+=1
+        super().write(line)
+
+def verification_plan(trade,book,observations,limit,slot):
+    if type(limit) is not int or not 1<=limit<=MAX_MARKETS or type(slot) is not int or slot<0:
+        raise ValueError('Invalid verification budget')
+    rows={r['market']:r for r in trade['rows']};books={r['market']:r for r in book['rows']}
+    if len(rows)!=len(trade['rows']) or len(books)!=len(book['rows']) or set(rows)!=set(books) or set(rows)!=set(observations):
+        raise ValueError('Incomplete universe ledger')
+    # Reserve at least 25% for deterministic rotating coverage, including thin markets.
+    names=sorted(rows);reserve=min(len(names),max(1,limit//4))
+    start=(slot*reserve)%len(names)
+    rotating=(names[start:]+names[:start])[:reserve]
+    def key(m):
+        w=rows[m]['windows'];b=books[m]
+        wall=(b.get('wall_research') or {}).get('persistent_research_flag') is True
+        votes=0;acc=[]
+        for x in w.values():
+            if x.get('status')!='observed_unreconciled':continue
+            a=x.get('growth_acceleration');share=x.get('buy_value_share');cvd=x.get('cvd_krw')
+            if all(type(v) in (int,float) and math.isfinite(v) for v in (a,share,cvd)) and x.get('meets_research_value_floor') and a>0 and share>=.60 and cvd>0:
+                votes+=1;acc.append(min(a,100))
+        return (-votes,-int(wall),-max(acc,default=0),-observations[m]['trade_events'],m)
+    candidates=sorted((m for m in names if m not in rotating),key=key)[:max(0,limit-reserve)]
+    return {'selected':candidates+rotating,'candidate_markets':candidates,'rotation_markets':rotating,
+            'limit':limit,'slot':slot}
+
+def assemble(client,sink,book,limit,slot,clock=lambda:time.time_ns()//1000000):
+    coverage=sink.summary(book);obs=coverage['rows']
+    result={'mode':'whole_universe_joint_research_v1','coverage':coverage,'unique_trades':sink.unique,
+            'promotion_allowed':False,'complete_trade_coverage_proven':False}
+    if book['termination']!='duration_limit' or sink.first is None:
+        return {**result,'status':'incomplete_capture','trade':None,'checked':None,'book':book,'joint':None,
+                'rows':[{'market':m,'status':'capture_unverified','flow_flags':None,'wall_flag':None} for m in sorted(obs)]}
+    tr=report(sink.tape,sink.markets,sink.session,sink.first,sink.last,book['decision_at_ms'])
+    select=verification_plan(tr,book,obs,limit,slot)
+    checked=reconcile(client,sink.tape.db,tr,limit=limit,selection=select['selected'])
+    joint=combine(tr,checked,book,clock())
+    return {**result,'status':'diagnostic','trade':tr,'checked':checked,'book':book,'joint':joint,
+            'verification_plan':select,'rows':joint['rows']}
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--seconds',type=int,default=120);p.add_argument('--limit',type=int,default=8)
+    p.add_argument('--slot',type=int,default=0);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
+    if not 90<=a.seconds<=900 or not 1<=a.limit<=MAX_MARKETS or a.slot<0:p.error('90..900s, 1..24 checks, nonnegative slot')
+    markets=plan(list(Upbit().markets()),0)['universe']
+    if not 1<=len(markets)<=500:raise ValueError('Inventory exceeds pilot budget')
+    a.output.mkdir(parents=True,exist_ok=False)
+    tape=Tape(a.output/'tape.sqlite3');sink=TapeSink(markets,tape)
+    try:
+        b=asyncio.run(capture(set(markets),a.seconds,sink,max_events=MAX_EVENTS))
+        result=assemble(Upbit(),sink,b,a.limit,a.slot)
+        atomic(a.output/'report.json',result)
+    finally:tape.close()
+    j=result['joint'];c=result['checked'];tr=result['trade']
+    summary={'status':result['status'],'market_count':len(markets),'event_count':b['event_count'],
+             'termination':b['termination'],'unique_trades':sink.unique,'observations':result['coverage']['states'],
+             'observed_window_counts':{w:sum(r['windows'][w]['status']=='observed_unreconciled' for r in tr['rows']) if tr else 0 for w in ('1','3','5')},
+             'rest_checked':sum(r['status']=='checked' for r in c['rows']) if c else 0,
+             'matched_minutes':sum(r.get('counts',{}).get('aggregate_match',0) for r in c['rows']) if c else 0,
+             'joint_counts':j['counts'] if j else {},'promotion_allowed':False}
+    atomic(a.output/'summary.json',summary)
+    print('UNIVERSE_JOINT '+json.dumps(summary,allow_nan=False),flush=True)
+    if result['status']!='diagnostic' or not summary['rest_checked'] or not summary['matched_minutes']:
+        raise RuntimeError('Incomplete pipeline evidence')
+if __name__=='__main__':main()

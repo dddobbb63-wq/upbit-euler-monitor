@@ -1,0 +1,60 @@
+name: Whole universe joint pipeline
+on:
+  pull_request:
+    paths:
+      - 'surge/realtime_universe_joint.py'
+      - 'surge/orderbook_research.py'
+      - 'surge/realtime_reconcile.py'
+      - 'tests/test_realtime_universe_joint.py'
+      - '.github/workflows/realtime-universe-joint.yml'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        type: string
+        default: '720'
+      slot:
+        type: string
+        default: '0'
+permissions:
+  contents: read
+concurrency:
+  group: whole-universe-joint
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_realtime*.py' -v
+  capture:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install websockets==15.0.1
+      - run: python -m surge.realtime_universe_joint --seconds "$SECONDS_ARG" --slot "$SLOT" --limit "$LIMIT" --output universe-joint
+        env:
+          SECONDS_ARG: ${{ github.event_name == 'pull_request' && '120' || inputs.seconds }}
+          SLOT: ${{ github.event_name == 'pull_request' && '0' || inputs.slot }}
+          LIMIT: ${{ github.event_name == 'pull_request' && '8' || '24' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: universe-joint-${{ github.run_id }}
+          path: |
+            universe-joint/summary.json
+            universe-joint/report.json
+          retention-days: 7
+          if-no-files-found: warn

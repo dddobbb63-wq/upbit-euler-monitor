@@ -194,7 +194,9 @@ class Tracker:
         return rows
 
 
-async def capture(markets, seconds, raw):
+async def capture(markets, seconds, raw, *, max_events=MAX_EVENTS):
+    if type(max_events) is not int or not 1<=max_events<=600000:
+        raise ValueError('Invalid event budget')
     from websockets.asyncio.client import connect
     from websockets.exceptions import ConnectionClosed
     tracker=Tracker(markets);deadline=time.monotonic()+seconds
@@ -207,7 +209,7 @@ async def capture(markets, seconds, raw):
         async with connect(WS_URL,ping_interval=20,ping_timeout=15,
                            open_timeout=10,close_timeout=3,max_queue=256) as ws:
             await ws.send(json.dumps(request))
-            while time.monotonic()<deadline and count<MAX_EVENTS:
+            while time.monotonic()<deadline and count<max_events:
                 left=deadline-time.monotonic()
                 if left<=0:break
                 try:
@@ -223,7 +225,7 @@ async def capture(markets, seconds, raw):
                     b=parse_book(data,markets,received)
                     record={'type':'book','book':b,'diagnostic':tracker.book(b)}
                 raw.write(json.dumps(record,allow_nan=False)+'\n');count+=1
-            if count>=MAX_EVENTS:status='event_budget'
+            if count>=max_events:status='event_budget'
     except (ConnectionClosed,OSError,TimeoutError):
         status='transport_ended'
     decision=time.time_ns()//1000000
