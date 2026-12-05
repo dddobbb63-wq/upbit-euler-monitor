@@ -188,7 +188,9 @@ class Tracker:
                          'status':'observed_unreconciled' if fresh else 'unknown_or_stale',
                          'depth':self.latest[m] if fresh else None,
                          'pair':self.last_pair[m] if fresh else None,
-                         'wall_research':self.wall.get(m) if fresh else None})
+                         'wall_research':self.wall.get(m) if fresh else None,
+                         'book_event_at_ms':self.previous[m]['ts'] if fresh else None,
+                         'book_received_at_ms':self.last_seen[m] if fresh else None})
         return rows
 
 

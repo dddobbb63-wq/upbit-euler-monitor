@@ -9,6 +9,7 @@ from surge.realtime_trades import Tape, capture as capture_trades
 from surge.realtime_reconcile import reconcile
 from surge.orderbook_research import capture as capture_books
 from surge.reversal_fusion import run, DAY
+from surge.realtime_joint import combine
 
 
 async def both(tape,markets,path):
@@ -46,6 +47,8 @@ def main():
             (root/(name+'.json')).write_text(json.dumps(doc,allow_nan=False))
         checked=reconcile(client,tape.db,trades,limit=len(markets))
         (root/'reconciled.json').write_text(json.dumps(checked,allow_nan=False))
+        joint=combine(trades,checked,book,time.time_ns()//1000000)
+        (root/'joint-research.json').write_text(json.dumps(joint,allow_nan=False))
         fusion=run(rows,history.db,tape.db,trades,book)
         (root/'fusion.json').write_text(json.dumps(fusion,allow_nan=False))
         matched=sum(r.get('counts',{}).get('aggregate_match',0) for r in checked['rows'])
@@ -53,6 +56,7 @@ def main():
         status={'mode':'live_api_smoke_only','markets':sorted(markets),
                 'aggregate_matched_minutes':matched,'book_samples':book_samples,
                 'snapshot_rows':len(rows),'fusion_counts':fusion['counts'],
+                'joint_research_counts':joint['counts'],
                 'trades_termination_age_ms':trades['age_since_last_received_ms'],
                 'book_termination':book['termination'],
                 'limitations':['Four-minute capture cannot establish 3/5-minute baseline readiness.',
