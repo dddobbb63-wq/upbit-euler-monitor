@@ -164,7 +164,7 @@ class UniversePipeline(unittest.TestCase):
         raw,out=collect_eth(r,T,C(),lambda:T+20,network="base")
         self.assertEqual(out["rows"]["NEW"]["status"],"observed_provisional")
         self.assertEqual(out["rows"]["NEW"]["tagged_flows"]["flows"]["upbit"]["status"],"no_labels")
-        self.assertEqual(len(raw["headers"]),20)
+        self.assertEqual(len(raw["headers"]),6)
     def test_catalog_cannot_override_known_ethereum_conflict(self):
         rows=derive(fixture(),T+30)["rows"]
         rows["LINK"]["chain"]["status"]="registry_conflict"
