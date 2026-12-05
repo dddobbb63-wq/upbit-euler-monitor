@@ -8,6 +8,7 @@ from pathlib import Path
 
 from surge.market import Upbit, Blocked, Candle, Frame, iso
 from surge.realtime_trades import MINUTE, MAX_LAG, metrics
+from surge.realtime_accumulation import accumulation_windows
 
 FRAME = Frame('candles/minutes/1', 200, 60)
 MAX_MARKETS = 24
@@ -115,14 +116,16 @@ def reconcile(client, db, report, limit=MAX_MARKETS):
         output.append({'market':m,'status':'checked','page_spans_start':spans,
                        'counts':dict(Counter(states.values())),
                        'minute_states':{str(t):s for t,s in states.items()},
-                       'windows':windows})
+                       'windows':windows,
+                       'accumulation_research':accumulation_windows(states,usable,end)})
     done={r['market'] for r in output}
     return {'mode':'post_capture_research_only','source_decision_at_ms':decision,
             'reconciled_at_ms':time.time_ns()//1000000,'closed_end_ms':end,
             'rows':output,'unchecked_markets':sorted(r['market'] for r in rows if r['market'] not in done),
             'limitations':['Post-capture REST checks are not available at the original decision.',
                            'OHLCV aggregate agreement is not proof of all trades or side completeness.',
-                           'No-trade and unknown minutes are excluded from acceleration windows.',
+                           'Original acceleration windows exclude no-trade minutes; separate accumulation research allows REST-covered inactivity as zero turnover only.',
+                           'Accumulation flags are uncalibrated and retrospective; no wallet ownership or actual order execution inferred.',
                            'No live eligibility or probability changes.']}
 
 

@@ -75,6 +75,8 @@ class ReconcileTests(unittest.TestCase):
             self.assertEqual(out['unchecked_markets'],['KRW-Z'])
             self.assertEqual(out['rows'][0]['windows']['1']['status'],'aggregate_matched_research')
             self.assertEqual(out['rows'][0]['counts'],{'aggregate_match':3})
+            self.assertEqual(out['rows'][0]['accumulation_research']['1']['status'],'aggregate_checked_research')
+            self.assertEqual(out['rows'][0]['accumulation_research']['15']['status'],'unknown_window')
         finally:
             tape.close()
 
