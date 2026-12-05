@@ -8,7 +8,7 @@ from math import isfinite
 from urllib.request import Request,urlopen
 from urllib.parse import urlencode
 from urllib.error import HTTPError
-from research.full_universe_monitor import collect,derive,plan,VENUES,ERRORS
+from research.full_universe_monitor import collect,derive,plan,VENUES,ERRORS,sparse,inventory_request
 from research.universe_discovery import capture as inventory_capture,request
 from research.aligned_okx_history import Client as InventoryClient,data
 from research.identity_spot import mapping
@@ -20,28 +20,6 @@ from surge.evaluation_core import next_open
 
 MODE="full_universe_research_v2"
 MAX_GRADE=500
-def inventory_request(v,p,args):
-    # A full Binance listing may exceed the old 4 MiB generic cap.
-    if (v,p)!=("binance","/exchangeInfo"):return request(v,p,args)
-    url="https://data-api.binance.vision/api/v3/exchangeInfo?"+urlencode(args)
-    with urlopen(Request(url,headers={"User-Agent":"SurgeResearch/0.5","Accept":"application/json"}),timeout=20) as r:
-        raw=r.read(24*1024*1024+1)
-    if len(raw)>24*1024*1024:raise ValueError("Inventory exceeds cap")
-    return json.loads(raw)
-
-def sparse(bars,t):
-    recent=[bars[k] for k in sorted(bars) if t-3*STEP<=k<t]
-    base=[bars[k] for k in sorted(bars) if t-24*STEP<=k<t-3*STEP]
-    out={"recent_observed":len(recent),"baseline_observed":len(base),"return_15m":None,"relative_observed_volume":None}
-    # No imputation: only compare observed recent and baseline buckets.
-    # The last closed bucket must be observed; minimum 2/3 recent and 8/21 prior.
-    if len(recent)<2 or len(base)<8 or recent[-1].t!=t-STEP or recent[0].t!=t-3*STEP:return out
-    ref=median(b.v for b in base)
-    if ref<=0:return out
-    ret=recent[-1].c/recent[0].o-1;ratio=sum(b.v for b in recent)/len(recent)/ref
-    if isfinite(ret) and isfinite(ratio):out.update(return_15m=ret,relative_observed_volume=ratio)
-    return out
-
 def observation(a,v,s,t,now,req):
     try:
         r=s["venues"][v][a]
@@ -131,7 +109,7 @@ def grade(p,pub,now,fetch=fetch_pair,sleep=time.sleep):
 
 def main():
     root=Path("universe-research-output");root.mkdir(exist_ok=False)
-    s=collect(inventory_fn=lambda:inventory_capture(InventoryClient(inventory_request)))
+    s=collect()
     r=derive(s,time.time());ledger=registry(r["rows"])
     raw,chain=collect_eth(ledger,r["cutoff"])
     sample_raw,samples=collect_samples(ledger)
