@@ -25,14 +25,14 @@ class UniversePipeline(unittest.TestCase):
         self.assertEqual(r["LINK"]["candidates"][0]["source"],"reviewed_registry")
         self.assertFalse(r["LINK"]["identity_verified"])
         self.assertEqual(r["USDT"]["candidates"],[])
-        self.assertEqual(len(ethereum_plan(r,T)),1)
+        self.assertEqual({a for a,x in ethereum_plan(r,T)},{"LINK","UNI"})
     def test_shared_contract_conflict(self):
         rows=derive(fixture(),T+30)["rows"]
         x=rows["LINK"]["chain"]["registry_contract"]
         rows["NEW"]["chain"]["reported_networks"]=[{"network":"ethereum","contract_address":x}]
         r=registry(rows)
         self.assertEqual(r["LINK"]["candidates"][0]["status"],"shared_address_conflict")
-        self.assertEqual(ethereum_plan(r,T),[])
+        self.assertEqual({a for a,x in ethereum_plan(r,T)},{"UNI"})
     def test_address_strict(self):
         self.assertIsNone(address("ethereum","0x"+"0"*40))
         self.assertIsNone(address("solana","invalid"))
