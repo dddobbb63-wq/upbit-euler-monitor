@@ -129,7 +129,7 @@ def collect_eth(ledger,cutoff,client=None,clock=time.time,network="ethereum"):
                 for a,x in batch:
                     ev=events[x];flows=classify(ev,expanded_registry()) if network=="ethereum" else None
                     out[a].update(status="observed_provisional",events=len(ev),decimals=raw["decimals"][a],
-                                  tagged_flows=flows,network=network,window=[hs[start]["timestamp"],anchor["timestamp"]])
+                                  tagged_flows=flows,network=network,attribution=attribution(ev,expanded_registry() if network=="ethereum" else {}),window=[hs[start]["timestamp"],anchor["timestamp"]])
             except (OSError,RuntimeError)+ERRORS:
                 for a,x in batch:out[a]["status"]="logs_unavailable"
         if header(call("eth_getBlockByNumber",[hex(end),False]))!=anchor:raise ValueError("Anchor changed")
@@ -199,3 +199,23 @@ def collect_extra(ledger,cutoff):
     with ThreadPoolExecutor(max_workers=len(EXTRA_EVM)) as pool:
         pairs=dict(zip(EXTRA_EVM,pool.map(work,EXTRA_EVM)))
     return {n:p[0] for n,p in pairs.items()},{n:p[1] for n,p in pairs.items()}
+
+def attribution(events,labels):
+    # Public tags only. Distinct transaction counts; no inferred ownership expansion.
+    from surge.onchain_erc20 import ZERO
+    total=set();tagged=set();boundary=set();unattributed=set();counterparties=set()
+    for e in events:
+        a,b=e["sender"],e["receiver"]
+        if a==b or ZERO in (a,b) or not int(e["amount_raw"]):continue
+        sig=e["tx_hash"];total.add(sig)
+        av,bv=labels.get(a),labels.get(b)
+        if av or bv:tagged.add(sig)
+        if not av and not bv:unattributed.add(sig)
+        if bool(av)!=bool(bv):
+            boundary.add(sig);counterparties.add(b if av else a)
+    return {"scope":"public_tagged_addresses_only" if labels else "no_chain_specific_labels",
+            "label_count":len(labels),"transfer_transactions":len(total),"tagged_transactions":len(tagged),
+            "boundary_transactions":len(boundary),"unattributed_transactions":len(unattributed),
+            "unknown_counterparties":len(counterparties),
+            "tagged_fraction":len(tagged)/len(total) if total and labels else None,
+            "exchange_wide_netflow":None}
