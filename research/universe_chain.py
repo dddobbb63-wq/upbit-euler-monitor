@@ -77,7 +77,7 @@ def collect_eth(ledger,cutoff,client=None,clock=time.time,network="ethereum"):
     selected=ethereum_plan(ledger,cutoff,network)
     block_count=BLOCKS if network=="ethereum" else 20
     out={a:{"contract":x,"status":"not_collected"} for a,x in selected}
-    raw={"network":network,"chain_id":chain_id,"selected":selected,"headers":[],"chunks":[],"decimals":{},"anchor":None}
+    raw={"network":network,"chain_id":chain_id,"labels":research_labels() if network=="ethereum" else {},"selected":selected,"headers":[],"chunks":[],"decimals":{},"anchor":None}
     def call(method,params):
         if clock()>cutoff+900:raise RuntimeError("Chain deadline")
         return c.call(method,params)
@@ -127,9 +127,9 @@ def collect_eth(ledger,cutoff,client=None,clock=time.time,network="ethereum"):
                     seen.add(k);events[e["contract"]].append(e)
                 raw["chunks"].append({"addresses":addresses,"logs":logs})
                 for a,x in batch:
-                    ev=events[x];flows=classify(ev,expanded_registry()) if network=="ethereum" else None
+                    ev=events[x];flows=classify(ev,research_labels()) if network=="ethereum" else None
                     out[a].update(status="observed_provisional",events=len(ev),decimals=raw["decimals"][a],
-                                  tagged_flows=flows,network=network,attribution=attribution(ev,expanded_registry() if network=="ethereum" else {}),window=[hs[start]["timestamp"],anchor["timestamp"]])
+                                  tagged_flows=flows,network=network,attribution=attribution(ev,research_labels() if network=="ethereum" else {}),window=[hs[start]["timestamp"],anchor["timestamp"]])
             except (OSError,RuntimeError)+ERRORS:
                 for a,x in batch:out[a]["status"]="logs_unavailable"
         if header(call("eth_getBlockByNumber",[hex(end),False]))!=anchor:raise ValueError("Anchor changed")
@@ -219,3 +219,14 @@ def attribution(events,labels):
             "unknown_counterparties":len(counterparties),
             "tagged_fraction":len(tagged)/len(total) if total and labels else None,
             "exchange_wide_netflow":None}
+
+def research_labels():
+    old=expanded_registry()
+    additional={
+      "0xba826fec90cefdf6706858e5fbafcb27a290fbe0":("upbit","Upbit 2"),
+      "0x88d34944cf554e9cccf4a24292d891f620e9c94f":("bithumb","Bithumb 1")}
+    if set(old)&set(additional):raise ValueError("Label collision")
+    return {**old,**{a:{"chain_id":1,"exchange":v,"label":label,
+        "source":"https://etherscan.io/address/"+a,"reviewed_date_kst":"2026-12-05",
+        "confidence":"public_third_party_tag","activity_status":"not_verified_currently_active"}
+        for a,(v,label) in additional.items()}}
