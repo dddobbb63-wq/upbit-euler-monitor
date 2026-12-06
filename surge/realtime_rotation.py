@@ -22,7 +22,7 @@ from surge.evaluation_core import next_open,evaluate_path
 from surge.shadow_auto_eval import api,artifacts,download,members
 from surge.realtime_external_signed import signed_metrics,fetch_raw
 
-MODE='rotating_joint_intent_v1'
+MODE='rotating_joint_intent_v2'
 WORKFLOW='.github/workflows/realtime-rotation.yml'
 HORIZON=4*3600
 TARGET=.05
@@ -45,32 +45,41 @@ def atomic(path,obj):
     temp.replace(path)
 
 def external(selected,cutoff,fetcher=fetch,clock=time.time,signed_fetch=fetch_raw):
-    # Prior closed 5m bars, reviewed identity allowlist; Binance signed, other venues unsigned.
-    out={};halt=set();calls=0;deadline=clock()+30
-    for m in selected:
-        a=m[4:];out[m]={}
-        for v in VENUES:
-            r={'status':'unmapped'}
-            if a in ASSETS:
-                if v in halt:r={'status':'venue_halted'}
-                elif calls>=6 or clock()>=deadline:r={'status':'budget_or_deadline'}
-                else:
-                    calls+=1
-                    try:
-                        if v=='binance':
-                            raw=signed_fetch(a,cutoff)
-                            r={'status':'received_signed','received_at':clock(),'raw':raw}
-                        else:
-                            bars=fetcher(v,a,cutoff-24*STEP,cutoff)
-                            received=clock()
-                            r={'status':'received','received_at':received,'bars':[asdict(bars[t]) for t in sorted(bars)]}
-                    except HTTPError as e:
-                        if e.code in RESTRICTED:halt.add(v)
-                        r={'status':'http_error','http_status':e.code}
-                    except (OSError,ValueError,KeyError,TypeError):r={'status':'unavailable'}
-                    time.sleep(.25)
-            out[m][v]=r
-    return {'cutoff':cutoff,'calls':calls,'rows':out}
+    # Fixed six-call research budget: preserve two paired overseas slots,
+    # prefer a third signed Binance observation over a second unsigned domestic slot.
+    if len(set(selected))!=len(selected) or any(not isinstance(m,str) or not m.startswith('KRW-') for m in selected):
+        raise ValueError('Invalid external selection')
+    mapped=[m for m in selected if m[4:] in ASSETS]
+    plan=[]
+    for m in mapped[:2]:plan.extend(((m,'binance'),(m,'coinbase')))
+    if len(mapped)>2:plan.append((mapped[2],'binance'))
+    plan.extend((m,'bithumb') for m in mapped[:2])
+    # For two mapped assets this retains all six prior requests.
+    plan=plan[:6]
+    out={m:{v:{'status':'budget_or_deadline' if m in mapped else 'unmapped'} for v in VENUES} for m in selected}
+    halt=set();calls=0;deadline=clock()+30
+    for m,v in plan:
+        a=m[4:]
+        if v in halt:
+            out[m][v]={'status':'venue_halted'};continue
+        if clock()>=deadline:break
+        calls+=1
+        try:
+            if v=='binance':
+                raw=signed_fetch(a,cutoff)
+                r={'status':'received_signed','received_at':clock(),'raw':raw}
+            else:
+                bars=fetcher(v,a,cutoff-24*STEP,cutoff)
+                r={'status':'received','received_at':clock(),'bars':[asdict(bars[t]) for t in sorted(bars)]}
+        except HTTPError as e:
+            if e.code in RESTRICTED:halt.add(v)
+            r={'status':'http_error','http_status':e.code}
+        except (OSError,ValueError,KeyError,TypeError,IndexError,OverflowError):
+            r={'status':'unavailable'}
+        out[m][v]=r
+        time.sleep(.25)
+    return {'cutoff':cutoff,'calls':calls,'rows':out,'allocation_policy':'signed_priority_v1',
+            'planned_requests':[{ 'market':m,'venue':v} for m,v in plan]}
 
 def external_flags(ext,m,now):
     cutoff=ext['cutoff'];result={}
