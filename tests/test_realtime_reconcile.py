@@ -80,5 +80,44 @@ class ReconcileTests(unittest.TestCase):
         finally:
             tape.close()
 
+    def test_expansion_requires_bounded_deadline(self):
+        r={'mode':'research_only','closed_end_ms':240000,'decision_at_ms':250000,
+           'first_received_ms':60000,'last_received_ms':245000,'session':'s',
+           'rows':[{'market':'KRW-UP2','windows':{}}]}
+        for extra in ({},{'selection':['KRW-UP2']},{'selection':['KRW-UP2'],'deadline_ms':310001}):
+            with self.assertRaises(ValueError):reconcile(None,None,r,48,**extra)
+    def test_expansion_stops_new_requests_at_deadline(self):
+        calls=[]
+        class Client:
+            def get(self,*a,**k):
+                calls.append(k['market'])
+                return [api_row(t) for t in (180000,120000,60000,0)]
+        names=['KRW-UP2','KRW-Z']
+        r={'mode':'research_only','closed_end_ms':240000,'decision_at_ms':250000,
+           'first_received_ms':60000,'last_received_ms':245000,'session':'s',
+           'rows':[{'market':m,'windows':{}} for m in names]}
+        times=iter([250001,310000,310001])
+        tape=Tape(':memory:')
+        try:
+            out=reconcile(Client(),tape.db,r,48,selection=names,deadline_ms=310000,clock_ms=lambda:next(times))
+            self.assertEqual(calls,['KRW-UP2'])
+            self.assertEqual(out['unchecked_markets'],['KRW-Z'])
+            self.assertEqual(out['verification_stop_reason'],'start_deadline')
+        finally:tape.close()
+    def test_expansion_stops_on_api_block(self):
+        from surge.market import Blocked
+        calls=[]
+        class Client:
+            def get(self,*a,**k):
+                calls.append(k['market']);raise Blocked('test')
+        names=['KRW-UP2','KRW-Z']
+        r={'mode':'research_only','closed_end_ms':240000,'decision_at_ms':250000,
+           'first_received_ms':60000,'last_received_ms':245000,'session':'s',
+           'rows':[{'market':m,'windows':{}} for m in names]}
+        out=reconcile(Client(),None,r,48,selection=names,deadline_ms=310000,clock_ms=lambda:250001)
+        self.assertEqual(calls,['KRW-UP2'])
+        self.assertEqual(out['unchecked_markets'],['KRW-Z'])
+        self.assertEqual(out['verification_stop_reason'],'api_blocked')
+
 if __name__=='__main__':
     unittest.main()
