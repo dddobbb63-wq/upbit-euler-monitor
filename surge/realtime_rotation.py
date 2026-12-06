@@ -22,7 +22,7 @@ from surge.evaluation_core import next_open,evaluate_path
 from surge.shadow_auto_eval import api,artifacts,download,members
 from surge.realtime_external_signed import signed_metrics,fetch_raw
 
-MODE='rotating_joint_intent_v2'
+MODE='rotating_joint_intent_v3'
 WORKFLOW='.github/workflows/realtime-rotation.yml'
 HORIZON=4*3600
 TARGET=.05
@@ -191,7 +191,24 @@ def metrics(pred,outcomes,pub):
     support={m for m,r in rows.items() if r['flow'] is not None and r['joint'] is not None}
     support2={m for m in support if rows[m]['combined'] is not None}
     signed={m for m in support if rows[m].get('signed_binance_joint') is not None}
-    return {'groups':groups,'signed_support':len(signed),'matched_joint_signed':measure({m for m in signed if rows[m]['joint']}),
+    # Classify each known missed hit using only the frozen signal states.
+    audit={}
+    for lane in lanes:
+        reasons=Counter()
+        for m,r in rows.items():
+            if outcomes[m]['status']!='positive' or r.get(lane) is True:continue
+            if r['status']=='not_sampled':reason='not_sampled'
+            elif r['status']=='stale_source':reason='stale_source'
+            elif r.get('flow') is None:reason='flow_unknown'
+            elif not r['flow']:reason='flow_rule_rejected'
+            elif lane=='flow':raise ValueError('Inconsistent flow')
+            elif r.get('joint') is None:reason='book_unknown'
+            elif not r['joint']:reason='book_rule_rejected'
+            elif r.get(lane) is None:reason='external_unknown'
+            else:reason='external_rule_rejected'
+            reasons[reason]+=1
+        audit[lane]=dict(reasons)
+    return {'lane_miss_attribution':audit,'groups':groups,'signed_support':len(signed),'matched_joint_signed':measure({m for m in signed if rows[m]['joint']}),
             'matched_signed_binance':measure({m for m in signed if rows[m]['signed_binance_joint']}),'common_support':len(support),'matched_flow':measure({m for m in support if rows[m]['flow']}),
             'matched_joint':measure({m for m in support if rows[m]['joint']}),
             'matched_external_support':len(support2),'matched_joint_external':measure({m for m in support2 if rows[m]['joint']}),
