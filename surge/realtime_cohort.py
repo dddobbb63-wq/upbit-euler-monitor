@@ -18,6 +18,8 @@ def compare(pairs,base,candidate):
         eligible=[m for m,r in rows.items() if type(r.get(base)) is bool and type(r.get(candidate)) is bool]
         if not eligible:continue
         support+=len(eligible)
+        if any(rows[m][candidate] and not rows[m][base] for m in eligible):
+            raise ValueError('Candidate is not a nested filter')
         if not any(rows[m][base] for m in eligible):continue
         cohorts+=1;days.add(int(pub//86400));first=pub if first is None else first;last=pub
         for m in eligible:
