@@ -12,6 +12,8 @@ from surge.realtime_accumulation import accumulation_windows
 
 FRAME = Frame('candles/minutes/1', 200, 60)
 MAX_MARKETS = 24
+MAX_EXPANDED_MARKETS = 48
+EXPANDED_START_BUDGET_MS = 60_000
 MAX_MINUTES = 105
 
 
@@ -81,13 +83,18 @@ def choose(rows,limit):
     return sorted(rows,key=lambda r:(-priority(r),r['market']))[:limit]
 
 
-def reconcile(client, db, report, limit=MAX_MARKETS, *, selection=None):
-    if not 1<=limit<=MAX_MARKETS or report.get('mode')!='research_only':
+def reconcile(client, db, report, limit=MAX_MARKETS, *, selection=None, deadline_ms=None,
+              clock_ms=lambda:time.time_ns()//1000000):
+    if type(limit) is not int or not 1<=limit<=MAX_EXPANDED_MARKETS or report.get('mode')!='research_only':
         raise ValueError('Invalid research report or budget')
     end=report['closed_end_ms'];decision=report['decision_at_ms']
     first=report['first_received_ms'];last=report['last_received_ms']
     if not all(type(x) is int for x in (end,decision,first,last)) or not first<=last<=decision or end>min(last,decision-MAX_LAG):
         raise ValueError('Invalid capture chronology')
+    if limit>MAX_MARKETS and (selection is None or deadline_ms is None):
+        raise ValueError('Expanded verification requires explicit selection and deadline')
+    if deadline_ms is not None and (type(deadline_ms) is not int or not decision<deadline_ms<=decision+EXPANDED_START_BUDGET_MS):
+        raise ValueError('Invalid verification deadline')
     start=max((first+MINUTE-1)//MINUTE*MINUTE,end-MAX_MINUTES*MINUTE)
     rows=report['rows']
     if len({r['market'] for r in rows})!=len(rows):
@@ -98,8 +105,10 @@ def reconcile(client, db, report, limit=MAX_MARKETS, *, selection=None):
         if len(selection)>limit or len(set(selection))!=len(selection) or not set(selection)<=set(by_market):
             raise ValueError('Invalid explicit reconciliation selection')
         selected=[by_market[m] for m in selection]
-    output=[]
+    output=[];stop_reason=None
     for row in selected:
+        if deadline_ms is not None and clock_ms()>=deadline_ms:
+            stop_reason='start_deadline';break
         m=row['market']
         if start>=end:
             output.append({'market':m,'status':'no_closed_minutes'});continue
@@ -109,7 +118,7 @@ def reconcile(client, db, report, limit=MAX_MARKETS, *, selection=None):
             states,usable=compare_minutes(observed,bars,spans,start,end)
         except Blocked:
             output.append({'market':m,'status':'api_blocked'})
-            break
+            stop_reason='api_blocked';break
         except (ValueError,RuntimeError,OSError,KeyError) as exc:
             output.append({'market':m,'status':'rest_error','reason':str(exc)})
             continue
@@ -125,7 +134,8 @@ def reconcile(client, db, report, limit=MAX_MARKETS, *, selection=None):
                        'accumulation_research':accumulation_windows(states,usable,end)})
     done={r['market'] for r in output}
     return {'mode':'post_capture_research_only','source_decision_at_ms':decision,
-            'reconciled_at_ms':time.time_ns()//1000000,'closed_end_ms':end,
+            'reconciled_at_ms':clock_ms(),'closed_end_ms':end,
+            'verification_stop_reason':stop_reason,'verification_start_deadline_ms':deadline_ms,
             'rows':output,'unchecked_markets':sorted(r['market'] for r in rows if r['market'] not in done),
             'limitations':['Post-capture REST checks are not available at the original decision.',
                            'OHLCV aggregate agreement is not proof of all trades or side completeness.',
