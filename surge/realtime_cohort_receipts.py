@@ -51,7 +51,7 @@ def canonical(rows):
 def collect(repo,now):
     meta=api(f'repos/{repo}');rid=meta['id'];branch=meta['default_branch']
     rows=[];seen=set();excluded=Counter();revisions=set()
-    oldest=now-WINDOW_DAYS*86400;scanned=0;truncated=False
+    oldest=now-WINDOW_DAYS*86400;scanned=0;truncated=False;version_excluded=Counter()
     for page in (1,2):
         runs=api(f'repos/{repo}/actions/workflows/realtime-universe-joint.yml/runs?event=schedule&status=success&per_page=100&page={page}')['workflow_runs']
         for run in runs:
@@ -65,7 +65,10 @@ def collect(repo,now):
             try:
                 if not trusted(run,rid,branch):raise ValueError('Untrusted grade run')
                 if run['head_sha'] not in revisions:
-                    verify_code(repo,run['head_sha']);revisions.add(run['head_sha'])
+                    try:verify_code(repo,run['head_sha'])
+                    except ValueError:
+                        version_excluded[run['head_sha']]+=1;continue
+                    revisions.add(run['head_sha'])
                 aa=artifacts(repo,run,f"whole-grade-{run['id']}",MAX_BYTES)
                 if len(aa)!=1:
                     excluded['missing_or_ambiguous_grade']+=1;continue
@@ -93,6 +96,8 @@ def collect(repo,now):
             'scanned_grade_runs':scanned,'verified_grade_artifacts':len(rows),'unique_original_intents':len(unique),
             'window_days':WINDOW_DAYS,'run_cap':MAX_RUNS,'truncated':truncated,'excluded':dict(excluded),
             'summary':aggregate(unique),'promotion_allowed':False,
+            'incompatible_revision_run_counts':dict(version_excluded),
+            'compatible_grade_revisions':sorted(revisions),
             'limitations':['Only retained scheduled default-branch artifacts under identical code trees.',
                            'Grade workflow provenance is checked; candle outcomes are not independently refetched.',
                            'Not lifetime performance. Missing receipts remain missing; no automatic trading or promotion.']}
