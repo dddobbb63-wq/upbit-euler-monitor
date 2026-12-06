@@ -12,7 +12,7 @@ import uuid
 from surge.market import Upbit
 from surge.orderbook_research import capture
 from surge.realtime_trades import Tape,report
-from surge.realtime_reconcile import reconcile,MAX_MARKETS
+from surge.realtime_reconcile import reconcile,MAX_MARKETS,MAX_EXPANDED_MARKETS,EXPANDED_START_BUDGET_MS
 from surge.realtime_joint import combine
 from surge.realtime_universe_smoke import InventorySink
 from surge.realtime_rotation import atomic,plan
@@ -45,7 +45,7 @@ class TapeSink(InventorySink):
             if self.heartbeat is not None:atomic(self.heartbeat,{'status':'capturing','updated_at':time.time(),'accepted_events':self.events,'unique_trades':self.unique})
 
 def verification_plan(trade,book,observations,limit,slot):
-    if type(limit) is not int or not 1<=limit<=MAX_MARKETS or type(slot) is not int or slot<0:
+    if type(limit) is not int or not 1<=limit<=MAX_EXPANDED_MARKETS or type(slot) is not int or slot<0:
         raise ValueError('Invalid verification budget')
     rows={r['market']:r for r in trade['rows']};books={r['market']:r for r in book['rows']}
     if len(rows)!=len(trade['rows']) or len(books)!=len(book['rows']) or set(rows)!=set(books) or set(rows)!=set(observations):
@@ -88,7 +88,8 @@ def assemble(client,sink,book,limit,slot,clock=lambda:time.time_ns()//1000000):
                 'rows':[{'market':m,'status':'capture_unverified','flow_flags':None,'wall_flag':None} for m in sorted(obs)]}
     tr=report(sink.tape,sink.markets,sink.session,sink.first,sink.last,book['decision_at_ms'],widths=(1,3,5,15))
     select=verification_plan(tr,book,obs,limit,slot)
-    checked=reconcile(client,sink.tape.db,tr,limit=limit,selection=select['selected'])
+    extra={'deadline_ms':tr['decision_at_ms']+EXPANDED_START_BUDGET_MS,'clock_ms':clock} if limit>MAX_MARKETS else {}
+    checked=reconcile(client,sink.tape.db,tr,limit=limit,selection=select['selected'],**extra)
     joint=combine(tr,checked,book,clock())
     return {**result,'status':'diagnostic','trade':tr,'checked':checked,'book':book,'joint':joint,
             'verification_plan':select,'rows':joint['rows']}
@@ -97,7 +98,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--seconds',type=int,default=120);p.add_argument('--limit',type=int,default=8)
     p.add_argument('--slot',type=int,default=0);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-    if not 90<=a.seconds<=MAX_SECONDS or not 1<=a.limit<=MAX_MARKETS or a.slot<0:p.error('90..3000s, 1..24 checks, nonnegative slot')
+    if not 90<=a.seconds<=MAX_SECONDS or not 1<=a.limit<=MAX_EXPANDED_MARKETS or a.slot<0:p.error('90..3000s, 1..48 checks, nonnegative slot')
     markets=plan(list(Upbit().markets()),0)['universe']
     if not 1<=len(markets)<=500:raise ValueError('Inventory exceeds pilot budget')
     a.output.mkdir(parents=True,exist_ok=False)
@@ -125,6 +126,8 @@ def main():
              'joint_counts':j['counts'] if j else {},'promotion_allowed':False}
     summary['checked_15m_windows']=sum((r.get('accumulation_research') or {}).get('15',{}).get('status')=='aggregate_checked_research' for r in c['rows']) if c else 0
     summary['capture_budget']=event_budget(a.seconds)
+    summary['verification_limit']=a.limit
+    summary['verification_stop_reason']=c.get('verification_stop_reason') if c else None
     atomic(a.output/'summary.json',summary)
     atomic(heartbeat,{'status':'completed' if result['status']=='diagnostic' and summary['matched_minutes'] else 'incomplete','updated_at':time.time(),'summary':summary})
     print('UNIVERSE_JOINT '+json.dumps(summary,allow_nan=False),flush=True)
