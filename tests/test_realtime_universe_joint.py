@@ -70,6 +70,7 @@ class JointUniverseTests(unittest.TestCase):
             self.assertEqual(len(p['selected']),48)
             self.assertEqual(len(set(p['selected'])),48)
             self.assertEqual(len(p['rotation_markets']),12)
+            self.assertIn(p['rotation_markets'][0],p['selected'][:3])
             covered.update(p['rotation_markets'])
         self.assertEqual(covered,set(names))
         with self.assertRaises(ValueError):verification_plan(t,b,obs,49,0)
