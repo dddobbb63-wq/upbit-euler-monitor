@@ -1,0 +1,53 @@
+name: Authenticated realtime cumulative evaluation
+on:
+  schedule:
+    - cron: '41 15 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'surge/realtime_cohort.py'
+      - 'surge/realtime_cohort_receipts.py'
+      - 'surge/realtime_universe_intent.py'
+      - 'surge/realtime_rotation.py'
+      - 'tests/test_realtime_cohort_receipts.py'
+      - '.github/workflows/realtime-cohort.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: realtime-cohort-evaluation
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_realtime*.py' -v
+  cumulative:
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m surge.realtime_cohort_receipts --output cumulative-output/summary.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realtime-cumulative-${{ github.run_id }}
+          path: cumulative-output/summary.json
+          if-no-files-found: warn
+          retention-days: 90
