@@ -44,6 +44,9 @@ class ExtendedTests(unittest.TestCase):
         s['checked_15m_windows']=1
         a=assess(r,s)
         self.assertTrue(a['passed'])
+        self.assertFalse(assess(r,s,min_verified=2)['passed'])
+        self.assertFalse(assess(r,s,min_known=2)['passed'])
+        self.assertTrue(assess(r,s,min_verified=1,min_known=1)['passed'])
         self.assertEqual(a['book_observation_fraction'],1)
         self.assertEqual(a['rest_checked_fraction'],.5)
         self.assertEqual(a['verified_15m_fraction'],.5)
