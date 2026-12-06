@@ -23,8 +23,8 @@ jobs:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_realtime*.py' -v
       - run: python -m pip install websockets==15.0.1
-      - run: python -m surge.realtime_universe_joint --seconds 3000 --slot 0 --limit 24 --output extended-output
-      - run: python -m surge.realtime_extended_validation --root extended-output
+      - run: python -m surge.realtime_universe_joint --seconds 3000 --slot 0 --limit 48 --output extended-output
+      - run: python -m surge.realtime_extended_validation --root extended-output --min-verified-15m 25 --min-known-flow 25
       - uses: actions/upload-artifact@v4
         if: always()
         with:
