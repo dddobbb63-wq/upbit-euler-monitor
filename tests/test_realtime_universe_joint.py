@@ -59,4 +59,18 @@ class JointUniverseTests(unittest.TestCase):
         r={'mode':'research_only','closed_end_ms':60000,'decision_at_ms':70000,
            'first_received_ms':1,'last_received_ms':65000,'rows':[{'market':'KRW-A','windows':{}}]}
         with self.assertRaises(ValueError):reconcile(None,self.tape.db,r,1,selection=['KRW-B'])
+    def test_expanded_rotation_coverage(self):
+        names=['KRW-X%03d'%i for i in range(304)]
+        t={'rows':[{'market':m,'windows':{}} for m in names]}
+        b={'rows':[{'market':m} for m in names]}
+        obs={m:{'trade_events':0} for m in names}
+        covered=set()
+        for slot in range(26):
+            p=verification_plan(t,b,obs,48,slot)
+            self.assertEqual(len(p['selected']),48)
+            self.assertEqual(len(set(p['selected'])),48)
+            self.assertEqual(len(p['rotation_markets']),12)
+            covered.update(p['rotation_markets'])
+        self.assertEqual(covered,set(names))
+        with self.assertRaises(ValueError):verification_plan(t,b,obs,49,0)
 if __name__=='__main__':unittest.main()
