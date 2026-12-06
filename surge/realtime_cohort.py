@@ -3,6 +3,53 @@ from surge.realtime_rotation import HORIZON,metrics
 from surge.evaluation_core import next_open
 from surge.cross_venue import STEP
 from surge.integrated_shadow import digest
+from collections import Counter
+from math import isfinite,fsum
+
+COMPARISONS=(('joint_vs_flow','flow','joint'),('combined_vs_joint','joint','combined'),
+             ('signed_vs_joint','joint','signed_binance_joint'))
+
+def compare(pairs,base,candidate):
+    # Use identical market/cohort support, then assess the effect of filtering.
+    baseline=Counter();retained=Counter();removed=Counter();returns=[]
+    support=0;cohorts=0;days=set();first=last=None;missing_returns=0
+    for x in pairs:
+        pub=x['grade']['publication'];rows=x['prediction']['rows'];out=x['grade']['outcomes']
+        eligible=[m for m,r in rows.items() if type(r.get(base)) is bool and type(r.get(candidate)) is bool]
+        if not eligible:continue
+        support+=len(eligible)
+        if not any(rows[m][base] for m in eligible):continue
+        cohorts+=1;days.add(int(pub//86400));first=pub if first is None else first;last=pub
+        for m in eligible:
+            a,b=rows[m][base],rows[m][candidate]
+            if b and not a:raise ValueError('Candidate is not a nested filter')
+            if not a:continue
+            o=out[m];status=o['status'];baseline[status]+=1
+            (retained if b else removed)[status]+=1
+            if b and status!='unknown':
+                r=o.get('net_return')
+                if type(r) in (int,float) and isfinite(r):returns.append(r)
+                else:missing_returns+=1
+    def measure(c):
+        n=sum(c.values());p=c['positive'];u=c['unknown'];resolved=n-u
+        return {'n':n,'positive':p,'negative':c['negative'],'unknown':u,
+                'coverage':resolved/n if n else None,
+                'precision_bounds':[p/n,(p+u)/n] if n else None}
+    a,b,c=map(measure,(baseline,retained,removed))
+    denom=b['positive']+c['positive']+c['unknown']
+    retention=b['positive']/denom if denom else None
+    span=(last-first)/86400 if first is not None else 0
+    mean=fsum(returns)/len(returns) if returns else None
+    checks={'span_30d':span>=30,'at_least_20_distinct_days':len(days)>=20,
+            'at_least_300_resolved_candidate':b['positive']+b['negative']>=300,
+            'outcome_coverage_95pct':(a['coverage'] or 0)>=.95 and (b['coverage'] or 0)>=.95,
+            'conservative_precision_improvement':bool(a['n'] and b['n'] and b['precision_bounds'][0]>a['precision_bounds'][1]),
+            'conservative_hit_retention_80pct':retention is not None and retention>=.80,
+            'positive_resolved_mean_net_return':mean is not None and mean>0 and missing_returns==0}
+    return {'common_support':support,'support_cohorts':cohorts,'distinct_days':len(days),'span_days':span,
+            'baseline':a,'candidate':b,'removed':c,'conservative_hit_retention':retention,
+            'resolved_mean_net_return':mean,'missing_resolved_returns':missing_returns,
+            'checks':checks,'research_gate_met':all(checks.values()),'promotion_allowed':False}
 
 def aggregate(pairs):
     ordered=sorted(pairs,key=lambda x:(x['grade']['publication'],x['artifact_id']))
@@ -32,9 +79,15 @@ def aggregate(pairs):
     misses={}
     for x in accepted:
         for reason in x['grade']['metrics']['miss_attribution'].values():misses[reason]=misses.get(reason,0)+1
-    return {'miss_attribution_counts':misses,'universe_market_cohorts':universe,'known_flow_market_cohorts':known,
+    lane_misses={}
+    for x in accepted:
+        for lane,counts in x['grade']['metrics']['lane_miss_attribution'].items():
+            lane_misses.setdefault(lane,Counter()).update(counts)
+    return {'lane_miss_attribution_counts':{k:dict(v) for k,v in lane_misses.items()},
+            'comparisons':{name:compare(accepted,base,candidate) for name,base,candidate in COMPARISONS},
+            'miss_attribution_counts':misses,'universe_market_cohorts':universe,'known_flow_market_cohorts':known,
             'flow_observation_fraction':known/universe if universe else None,'accepted':len(accepted),'overlap_excluded':excluded,'span_days':span,'totals':totals,
             'sample_gate_met':enough,'conservative_precision_advantage':advantage,
             'promotion_allowed':False,'limitations':['Input authentication is external to this pure aggregation.',
                 'Non-overlap reduces temporal duplication but does not prove independence.',
-                'No execution, significance or profitability gate.']}
+                'Cost-model return is not an actual fill; thresholds are research proposals, not statistical significance or a promotion gate.']}
