@@ -5,21 +5,21 @@
 
 | 종목 | Surge Score | 현재가 | 신호 | 상승 근거 | 위험 요인 |
 |---|---:|---:|---|---|---|
-| KRW-ERA | 36.60 | 60.1 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:relative_volume, h1:bb_squeeze_release, h1:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-QUID | 35.25 | 44.8 | 관찰 | m15:relative_volume, h1:relative_volume | long_trend:insufficient |
+| KRW-ERA | 36.60 | 61.0 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:relative_volume, h1:bb_squeeze_release, h1:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-QUID | 35.25 | 44.9 | 관찰 | m15:relative_volume, h1:relative_volume | long_trend:insufficient |
 | KRW-TRX | 34.19 | 360.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-HYPE | 28.25 | 84950.0 | 관찰 | h1:relative_volume, h1:bb_squeeze_release, h4:btc_outperformance | long_trend:insufficient |
-| KRW-KAIA | 26.38 | 33.8 | 관찰 | h1:relative_volume, h1:bb_squeeze_release, h4:btc_outperformance | long_trend:insufficient |
-| KRW-KITE | 25.98 | 130.0 | 관찰 | m15:rsi_bullish_divergence, h1:relative_volume, h4:relative_volume | long_trend:downtrend |
-| KRW-DOS | 25.89 | 67.5 | 관찰 | h1:relative_volume, h1:bb_squeeze_release, h1:verified_trade_buy_pressure | long_trend:insufficient |
-| KRW-POD | 25.80 | 410.0 | 관찰 | h1:relative_volume, h1:verified_trade_buy_pressure | long_trend:insufficient |
-| KRW-BTC | 25.66 | 63066000.0 | 관찰 | h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
-| KRW-XRP | 25.09 | 1054.0 | 관찰 | h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
-| KRW-TRUMP | 24.99 | 1035.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:bb_squeeze_release, h4:bb_squeeze_release | long_trend:downtrend |
-| KRW-POL | 24.67 | 84.1 | 관찰 | h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend |
-| KRW-O | 24.46 | 1173.0 | 관찰 | m15:relative_volume, h1:relative_volume | long_trend:insufficient, market_alert:TRADING_VOLUME_SOARING |
-| KRW-AXIS | 23.61 | 75.4 | 관찰 | m15:relative_volume, h1:relative_volume, h1:bb_squeeze_release | long_trend:insufficient |
-| KRW-LINK | 23.60 | 10270.0 | 관찰 | h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
+| KRW-HYPE | 28.25 | 85600.0 | 관찰 | h1:relative_volume, h1:bb_squeeze_release, h4:btc_outperformance | long_trend:insufficient |
+| KRW-KAIA | 26.38 | 34.1 | 관찰 | h1:relative_volume, h1:bb_squeeze_release, h4:btc_outperformance | long_trend:insufficient |
+| KRW-KITE | 25.98 | 129.0 | 관찰 | m15:rsi_bullish_divergence, h1:relative_volume, h4:relative_volume | long_trend:downtrend |
+| KRW-DOS | 25.89 | 67.9 | 관찰 | h1:relative_volume, h1:bb_squeeze_release, h1:verified_trade_buy_pressure | long_trend:insufficient |
+| KRW-POD | 25.80 | 411.0 | 관찰 | h1:relative_volume, h1:verified_trade_buy_pressure | long_trend:insufficient |
+| KRW-BTC | 25.66 | 63230000.0 | 관찰 | h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
+| KRW-XRP | 25.09 | 1058.0 | 관찰 | h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
+| KRW-TRUMP | 24.99 | 1032.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:bb_squeeze_release, h4:bb_squeeze_release | long_trend:downtrend |
+| KRW-POL | 24.67 | 85.0 | 관찰 | h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend |
+| KRW-O | 24.46 | 1180.0 | 관찰 | m15:relative_volume, h1:relative_volume | long_trend:insufficient, market_alert:TRADING_VOLUME_SOARING |
+| KRW-AXIS | 23.61 | 77.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:bb_squeeze_release | long_trend:insufficient |
+| KRW-LINK | 23.60 | 10350.0 | 관찰 | h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
 
 ## 실험 관찰 순위
 
