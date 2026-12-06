@@ -13,8 +13,13 @@ def compare(pairs,base,candidate):
     # Use identical market/cohort support, then assess the effect of filtering.
     baseline=Counter();retained=Counter();removed=Counter();returns=[]
     support=0;cohorts=0;days=set();first=last=None;missing_returns=0
+    all_baseline=0;missing_candidate=Counter()
     for x in pairs:
         pub=x['grade']['publication'];rows=x['prediction']['rows'];out=x['grade']['outcomes']
+        all_baseline+=sum(r.get(base) is True for r in rows.values())
+        for m,r in rows.items():
+            if r.get(base) is True and type(r.get(candidate)) is not bool:
+                missing_candidate[out[m]['status']]+=1
         eligible=[m for m,r in rows.items() if type(r.get(base)) is bool and type(r.get(candidate)) is bool]
         if not eligible:continue
         support+=len(eligible)
@@ -42,15 +47,22 @@ def compare(pairs,base,candidate):
     retention=b['positive']/denom if denom else None
     span=(last-first)/86400 if first is not None else 0
     mean=fsum(returns)/len(returns) if returns else None
+    matched_fraction=a['n']/all_baseline if all_baseline else None
+    full_denom=denom+missing_candidate['positive']+missing_candidate['unknown']
+    full_retention=b['positive']/full_denom if full_denom else None
     checks={'span_30d':span>=30,'at_least_20_distinct_days':len(days)>=20,
             'at_least_300_resolved_candidate':b['positive']+b['negative']>=300,
             'outcome_coverage_95pct':(a['coverage'] or 0)>=.95 and (b['coverage'] or 0)>=.95,
             'conservative_precision_improvement':bool(a['n'] and b['n'] and b['precision_bounds'][0]>a['precision_bounds'][1]),
             'conservative_hit_retention_80pct':retention is not None and retention>=.80,
+            'baseline_signal_support_80pct':matched_fraction is not None and matched_fraction>=.80,
+            'full_baseline_hit_retention_80pct':full_retention is not None and full_retention>=.80,
             'positive_resolved_mean_net_return':mean is not None and mean>0 and missing_returns==0}
     return {'common_support':support,'support_cohorts':cohorts,'distinct_days':len(days),'span_days':span,
             'baseline':a,'candidate':b,'removed':c,'conservative_hit_retention':retention,
             'resolved_mean_net_return':mean,'missing_resolved_returns':missing_returns,
+            'all_baseline_signals':all_baseline,'baseline_signal_support_fraction':matched_fraction,
+            'missing_candidate_outcomes':dict(missing_candidate),'full_baseline_conservative_hit_retention':full_retention,
             'checks':checks,'research_gate_met':all(checks.values()),'promotion_allowed':False}
 
 def aggregate(pairs):
