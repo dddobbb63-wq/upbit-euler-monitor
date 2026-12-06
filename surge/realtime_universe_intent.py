@@ -16,7 +16,7 @@ from surge.realtime_chain_context import fetch_context,context
 from surge.evaluation_core import next_open
 from surge.realtime_rotation import HORIZON
 
-MODE='whole_universe_joint_intent_v3'
+MODE='whole_universe_joint_intent_v4'
 WORKFLOW='.github/workflows/realtime-universe-joint.yml'
 LIMIT=32*1024*1024
 
@@ -99,15 +99,15 @@ def auto_grade(repo,root,now):
         if r['event']!='schedule' or r['head_branch']!=branch or not start-3600<=utc(r['run_started_at']).timestamp()<start+21600:continue
         try:
             p,pub,aid=restore(repo,r['id'],now)
-            if start<=pub<start+21600:candidates.append((pub,aid,p))
+            if start<=pub<start+21600:candidates.append((pub,aid,p,r['id']))
         except (OSError,ValueError,KeyError,RuntimeError) as exc:excluded.append({'run_id':r['id'],'reason':type(exc).__name__})
     if not candidates:
         atomic(root/'cohort.json',{'status':'no_mature_verified_receipt','slot':slot,'excluded':excluded,'promotion_allowed':False});return
-    pub,aid,p=min(candidates,key=lambda x:x[:2])
+    pub,aid,p,source_run=min(candidates,key=lambda x:x[:2])
     if now<next_open(pub,STEP)+HORIZON+60:
         atomic(root/'cohort.json',{'status':'selected_receipt_pending','slot':slot,'artifact_id':aid,'promotion_allowed':False});return
     g=grade(p,pub,now)
-    pair={'artifact_id':aid,'prediction':p,'grade':g}
+    pair={'artifact_id':aid,'source_run':source_run,'prediction':p,'grade':g}
     atomic(root/'grade.json',pair);atomic(root/'cohort.json',{'status':'graded','slot':slot,'excluded':excluded,**aggregate([pair])})
 
 def main():
@@ -118,7 +118,7 @@ def main():
     elif args.report is not None:create(args.report,args.output)
     else:
         now=time.time();p,pub,aid=restore(os.environ['GITHUB_REPOSITORY'],args.source_run,now)
-        g=grade(p,pub,now);pair={'artifact_id':aid,'prediction':p,'grade':g}
+        g=grade(p,pub,now);pair={'artifact_id':aid,'source_run':args.source_run,'prediction':p,'grade':g}
         atomic(args.output/'grade.json',pair)
         atomic(args.output/'cohort.json',aggregate([pair]))
 if __name__=='__main__':main()
