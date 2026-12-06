@@ -76,7 +76,15 @@ def verification_plan(trade,book,observations,limit,slot):
     available=max(0,limit-reserve);sparse_limit=available//4
     sparse=[m for m in sorted(remaining,key=sparse_key) if sparse_key(m)[0]<0][:sparse_limit]
     candidates=sorted((m for m in remaining if m not in sparse),key=key)[:available-len(sparse)]
-    return {'selected':candidates+sparse+rotating,'candidate_markets':candidates,'sparse_markets':sparse,'rotation_markets':rotating,
+    # Interleave the reserved rotation and sparse lanes before a deadline can starve them.
+    # Legacy <=24 path unchanged; expanded path gets deterministic fair service.
+    selected=candidates+sparse+rotating
+    if limit>MAX_MARKETS:
+        selected=[]
+        for i in range(max(map(len,(candidates,sparse,rotating)))):
+            for lane in (candidates,rotating,sparse):
+                if i<len(lane):selected.append(lane[i])
+    return {'selected':selected,'candidate_markets':candidates,'sparse_markets':sparse,'rotation_markets':rotating,
             'limit':limit,'slot':slot}
 
 def assemble(client,sink,book,limit,slot,clock=lambda:time.time_ns()//1000000):
