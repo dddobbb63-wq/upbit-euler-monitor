@@ -16,7 +16,7 @@ from surge.realtime_chain_context import fetch_context,context
 from surge.evaluation_core import next_open
 from surge.realtime_rotation import HORIZON
 
-MODE='whole_universe_joint_intent_v4'
+MODE='whole_universe_joint_intent_v5'
 WORKFLOW='.github/workflows/realtime-universe-joint.yml'
 LIMIT=32*1024*1024
 
@@ -52,13 +52,19 @@ def predict(snapshot,now):
     return {'mode':MODE,'cutoff':end,'generated_at':now,'status':'ready' if fresh and known else 'insufficient_or_stale',
             'source_sha256':digest(snapshot),'rows':rows,'known_flow_markets':known,'promotion_allowed':False}
 
+def external_priority(report):
+    selected=report['verification_plan']['selected']
+    by_market={x['market']:x for x in report['rows']}
+    # Prioritize usable confirmed local evidence, and rotate tied markets by plan order.
+    order={m:i for i,m in enumerate(selected)}
+    return sorted(selected,key=lambda m:(-int(by_market[m]['joint_research_watch']),
+        -int(by_market[m]['baseline_flow_watch']),
+        int(by_market[m]['status'] in ('flow_unknown','stale_source')),order[m]))
+
 def create(report_path,root):
     r=json.loads(report_path.read_text())
     if r['status']!='diagnostic':raise ValueError('Capture incomplete')
-    selected=r['verification_plan']['selected']
-    # Prefer checked positive local flags within the existing reviewed identity/budget.
-    by_market={x['market']:x for x in r['rows']}
-    selected=sorted(selected,key=lambda m:(-int(by_market[m]['joint_research_watch']),-int(by_market[m]['baseline_flow_watch']),m))
+    selected=external_priority(r)
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=2) as pool:
         future=pool.submit(fetch_context,selected)
