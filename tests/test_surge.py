@@ -212,6 +212,35 @@ class TradeTest(unittest.TestCase):
         self.assertIsNone(partial['cvd_base'])
 
 
+    def test_sparse_flow_requires_evidence_and_reconciles_empty_slots(self):
+        from surge.ingest import sparse_hour_flow
+        start=AS_OF-3600
+        bars=[bar(start,volume=2),bar(start+2700,volume=2)]
+        class Archive:
+            def bars(self,m,f,a,b):return bars if f=='m15' else [bar(start,volume=4)]
+            def ranges(self,m,f):return [(start,AS_OF)]
+        class Client:
+            def get(self,*a,**kw):
+                return [{'market':'KRW-TEST','timestamp':b.t*1000,'trade_price':100,'trade_volume':2,
+                         'ask_bid':'BID','sequential_id':i} for i,b in reversed(list(enumerate(bars)))]
+        now=datetime.fromtimestamp(AS_OF,UTC)
+        result=sparse_hour_flow(Client(),Archive(),'KRW-TEST',AS_OF,now=now)
+        self.assertEqual(result['status'],'verified')
+        self.assertEqual(result['trade_count'],2)
+        self.assertFalse(result['promotion_allowed'])
+        self.assertEqual(trade_flow(Client(),'KRW-TEST',AS_OF,bars,now=now)['status'],'missing')
+        class BadArchive(Archive):
+            def ranges(self,m,f):return [(start,start+900)]
+        self.assertEqual(sparse_hour_flow(Client(),BadArchive(),'KRW-TEST',AS_OF,now=now)['reason'],'unverified_sparse_hour')
+        class BadClient(Client):
+            def get(self,*a,**kw):
+                rows=super().get(*a,**kw)
+                rows.insert(1,{'market':'KRW-TEST','timestamp':(start+900)*1000,'trade_price':100,'trade_volume':2,
+                               'ask_bid':'BID','sequential_id':99})
+                return rows
+        self.assertEqual(sparse_hour_flow(BadClient(),Archive(),'KRW-TEST',AS_OF,now=now)['reason'],'trade_in_verified_empty_slot')
+
+
 class ReplayTest(unittest.TestCase):
     def test_entry_timing_and_gap_censoring(self):
         signal = Signal(AS_OF, 'KRW-TEST', dict.fromkeys(WEIGHTS, .6), True, AS_OF + 1800)

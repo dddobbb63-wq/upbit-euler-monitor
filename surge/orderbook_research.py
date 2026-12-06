@@ -1,5 +1,6 @@
 """Bounded public order-book research; never infer cancellations or trade causality."""
 import argparse
+from collections import Counter
 import asyncio
 import json
 import math
@@ -91,12 +92,76 @@ def pair_metrics(before, after, trades, overflow=False):
             'elapsed_seconds':elapsed}
 
 
+def wall_diagnostic(before,after,trades,pair):
+    """Conservative same-price net reduction diagnostic; not order attribution."""
+    if pair.get('status')!='observed_unreconciled':
+        return {'status':'unknown_pair','research_flag':False}
+    prev=dict(before['asks'][:DEPTH]);cur=dict(after['asks'][:DEPTH])
+    seen={};buys={};buy_total=sell_total=0.
+    for t in trades:
+        m,sid,ts,received,p,v,side=t
+        if m!=before['market']:continue
+        if sid in seen:
+            if seen[sid]!=t:return {'status':'conflicting_trade','research_flag':False}
+            continue
+        seen[sid]=t
+        if not before['ts']<ts<=after['ts']:continue
+        if not (before['received']<=received<=after['received'] and -MAX_FUTURE<=received-ts<=MAX_LAG):
+            return {'status':'ambiguous_trade_timing','research_flag':False}
+        if side=='BID':
+            buys[p]=buys.get(p,0.)+v;buy_total+=p*v
+        else:sell_total+=p*v
+    total_depth=sum(p*z for p,z in prev.items())
+    share=buy_total/(buy_total+sell_total) if buy_total+sell_total else None
+    levels=[]
+    for p in sorted(prev.keys()&cur.keys()):
+        initial=p*prev[p];removed=p*max(0.,prev[p]-cur[p])
+        if initial<1_000_000 or initial<.20*total_depth or removed<.20*initial:continue
+        support=min(removed,p*buys.get(p,0.))
+        levels.append({'price':p,'initial_krw':initial,'net_reduction_krw':removed,
+                       'coincident_buy_upper_bound_krw':support,
+                       'unsupported_net_reduction_krw':max(0.,removed-support),
+                       'support_fraction':support/removed})
+    spread=depth_metrics(after)['spread_bps']
+    mid0=(before['asks'][0][0]+before['bids'][0][0])/2
+    mid1=(after['asks'][0][0]+after['bids'][0][0])/2
+    drift=mid1/mid0-1
+    if not levels:
+        status='depth_membership_changed' if prev.keys()!=cur.keys() else 'no_material_wall_reduction'
+    elif any(l['support_fraction']<.75 for l in levels):status='unexplained_reduction'
+    elif pair['ask_net_increase_krw']>=sum(l['net_reduction_krw'] for l in levels):status='replenishment_or_shift'
+    elif share is None or share<.60:status='weak_buy_pressure'
+    elif spread>100 or not -.005<=drift<=.01:status='spread_or_price_move_risk'
+    else:status='coincident_buy_supported'
+    return {'status':status,'research_flag':status=='coincident_buy_supported',
+            'levels':levels,'buy_share':share,'cvd_krw':buy_total-sell_total,
+            'spread_bps':spread,'mid_return':drift,'attribution_confirmed':False}
+
+
 class Tracker:
     def __init__(self,markets):
         self.markets=set(markets)
         self.previous={};self.pending={m:[] for m in markets};self.overflow=set()
         self.latest={};self.samples={m:0 for m in markets}
         self.last_pair={};self.last_seen={}
+        self.wall={};self.wall_streak={};self.rejected={m:0 for m in self.markets};self.reject_reasons={m:Counter() for m in self.markets}
+
+    def invalidate(self,m):
+        self.previous.pop(m,None);self.pending[m].clear();self.overflow.discard(m)
+        self.latest.pop(m,None);self.last_pair.pop(m,None);self.last_seen.pop(m,None)
+        self.wall.pop(m,None);self.wall_streak.pop(m,None)
+
+    def accept_book(self,data,received,*,isolate=False):
+        try:b=parse_book(data,self.markets,received)
+        except (ValueError,TypeError,AttributeError) as exc:
+            m=data.get('code') if isinstance(data,dict) else None
+            if not isolate or not isinstance(m,str) or m not in self.markets or data.get('type')!='orderbook':raise
+            self.invalidate(m);self.rejected[m]+=1
+            # Bounded fixed categories; do not preserve untrusted message text.
+            reason=str(exc) if str(exc) in ('Invalid book envelope','Invalid price or depth','Crossed or unordered book','Invalid book') else 'malformed_fields'
+            self.reject_reasons[m][reason]+=1
+            return None
+        return {'type':'book','book':b,'diagnostic':self.book(b)}
 
     def trade(self,t):
         m=t[0]
@@ -111,19 +176,24 @@ class Tracker:
         m=b['market'];old=self.previous.get(m)
         if old and (b['ts']<=old['ts'] or b['received']<old['received']):
             # Invalidate the baseline; no ambiguous same-ms pair.
-            self.previous.pop(m,None);self.pending[m].clear();self.overflow.discard(m)
-            self.latest.pop(m,None);self.last_pair.pop(m,None);self.last_seen.pop(m,None)
+            self.invalidate(m)
             return {'status':'nonmonotonic_book_reset'}
         lag=b['received']-b['ts']
         self.previous[m]=b;self.last_seen[m]=b['received']
         pair=pair_metrics(old,b,self.pending[m],m in self.overflow) if old else {'status':'first_book'}
+        wall=wall_diagnostic(old,b,self.pending[m],pair) if old else {'status':'first_book','research_flag':False}
         self.pending[m].clear();self.overflow.discard(m)
         if not -MAX_FUTURE<=lag<=MAX_LAG:
             self.latest.pop(m,None);self.last_pair.pop(m,None)
+            self.wall.pop(m,None);self.wall_streak.pop(m,None)
             return {'status':'stale_book'}
         self.latest[m]=depth_metrics(b);self.last_pair[m]=pair
+        n=min(3,self.wall_streak.get(m,0)+1) if wall['research_flag'] else 0
+        self.wall_streak[m]=n
+        self.wall[m]={**wall,'consecutive_supported_pairs':n,
+                      'persistent_research_flag':n>=3,'promotion_allowed':False}
         self.samples[m]+=1
-        return {'status':'observed_unreconciled','depth':self.latest[m],'pair':pair}
+        return {'status':'observed_unreconciled','depth':self.latest[m],'pair':pair,'wall_research':self.wall[m]}
 
     def report(self,decision):
         rows=[]
@@ -133,15 +203,21 @@ class Tracker:
             rows.append({'market':m,'samples':self.samples[m],'age_ms':age,
                          'status':'observed_unreconciled' if fresh else 'unknown_or_stale',
                          'depth':self.latest[m] if fresh else None,
-                         'pair':self.last_pair[m] if fresh else None})
+                         'pair':self.last_pair[m] if fresh else None,
+                         'wall_research':self.wall.get(m) if fresh else None,
+                         'book_event_at_ms':self.previous[m]['ts'] if fresh else None,
+                         'book_received_at_ms':self.last_seen[m] if fresh else None,
+                         'rejected_book_events':self.rejected[m],'book_rejection_reasons':dict(self.reject_reasons[m])})
         return rows
 
 
-async def capture(markets, seconds, raw):
+async def capture(markets, seconds, raw, *, max_events=MAX_EVENTS, isolate_invalid_books=False):
+    if type(max_events) is not int or not 1<=max_events<=2000000:
+        raise ValueError('Invalid event budget')
     from websockets.asyncio.client import connect
     from websockets.exceptions import ConnectionClosed
     tracker=Tracker(markets);deadline=time.monotonic()+seconds
-    status='duration_limit';count=0
+    status='duration_limit';count=0;received_count=0
     request=[{'ticket':str(uuid.uuid4())},
              {'type':'trade','codes':sorted(markets),'is_only_realtime':True},
              {'type':'orderbook','codes':sorted(markets),'level':0,'is_only_realtime':True},
@@ -150,7 +226,7 @@ async def capture(markets, seconds, raw):
         async with connect(WS_URL,ping_interval=20,ping_timeout=15,
                            open_timeout=10,close_timeout=3,max_queue=256) as ws:
             await ws.send(json.dumps(request))
-            while time.monotonic()<deadline and count<MAX_EVENTS:
+            while time.monotonic()<deadline and received_count<max_events:
                 left=deadline-time.monotonic()
                 if left<=0:break
                 try:
@@ -158,23 +234,25 @@ async def capture(markets, seconds, raw):
                 except TimeoutError:
                     status='duration_limit' if time.monotonic()>=deadline else 'receive_timeout'
                     break
-                received=time.time_ns()//1000000;data=json.loads(msg)
+                received=time.time_ns()//1000000;data=json.loads(msg);received_count+=1
                 if data.get('type')=='trade':
                     t=parse_trade(data,markets,received);tracker.trade(t)
                     record={'type':'trade','trade':t}
                 else:
-                    b=parse_book(data,markets,received)
-                    record={'type':'book','book':b,'diagnostic':tracker.book(b)}
+                    record=tracker.accept_book(data,received,isolate=isolate_invalid_books)
+                    if record is None:continue
                 raw.write(json.dumps(record,allow_nan=False)+'\n');count+=1
-            if count>=MAX_EVENTS:status='event_budget'
+            if received_count>=max_events:status='event_budget'
     except (ConnectionClosed,OSError,TimeoutError):
         status='transport_ended'
     decision=time.time_ns()//1000000
     if count==0:raise RuntimeError('No validated stream observations')
     return {'mode':'orderbook_research_only','termination':status,'event_count':count,
             'decision_at_ms':decision,'rows':tracker.report(decision),
+            'received_event_count':received_count,'rejected_book_events':sum(tracker.rejected.values()),
             'limitations':['Depth reductions can be fills, cancellations or snapshot effects.',
                            'Coincident buy value is an upper bound, not attributed executions.',
+                           'Wall flags use same-price coincident buy upper bounds, not proof of fills or spoofing.',
                            'No order IDs, complete sequence, prediction or trade eligibility.',
                            'Single bounded session, no continuous operation.']}
 

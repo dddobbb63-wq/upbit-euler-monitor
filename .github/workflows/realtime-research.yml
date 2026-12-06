@@ -5,6 +5,8 @@ on:
       - 'surge/realtime_trades.py'
       - 'tests/test_realtime_trades.py'
       - 'surge/realtime_reconcile.py'
+      - 'surge/realtime_accumulation.py'
+      - 'tests/test_realtime_accumulation.py'
       - 'tests/test_realtime_reconcile.py'
       - '.github/workflows/realtime-research.yml'
   workflow_dispatch:

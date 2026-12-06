@@ -1,0 +1,3 @@
+# P0 coverage and P1 sparse-flow research
+Known no-trade latest hours are distinct from data failures. Operational health retains fresh candle coverage and adds known latest-hour coverage; low activity alone is informational. Recovery may suppress a coverage-only rerun only on consistent same-commit scores, never age-based recovery. Unknown data stays unknown. No synthetic OHLCV.
+P1 sidecar tries at most four already selected missing-m15 markets, max four tick pages each, only when archive coverage and parent totals match. It explicitly rejects trades in proven empty slots. Research only; no production score change. This does not increase whole-universe WebSocket uptime or establish predictive benefit.
