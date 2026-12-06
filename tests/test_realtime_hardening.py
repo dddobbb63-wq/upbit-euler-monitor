@@ -39,4 +39,50 @@ class HardeningTests(unittest.TestCase):
         with self.assertRaises(ValueError):aggregate([x,x])
         x['grade']['prediction_sha256']='bad'
         with self.assertRaises(ValueError):aggregate([x])
+    def test_external_signed_priority_budget(self):
+        from surge.realtime_rotation import external
+        from unittest.mock import patch
+        calls=[]
+        def fetch(v,a,*args):calls.append((a,v));return {}
+        def signed(a,*args):calls.append((a,'binance'));return []
+        with patch('surge.realtime_rotation.time.sleep'):
+            r=external(['KRW-BTC','KRW-ETH','KRW-SOL','KRW-LINK','KRW-UNKNOWN'],7200,fetch,lambda:7201,signed)
+        self.assertEqual(calls,[('BTC','binance'),('BTC','coinbase'),('ETH','binance'),('ETH','coinbase'),('SOL','binance'),('BTC','bithumb')])
+        self.assertEqual(r['calls'],6)
+        self.assertEqual(r['rows']['KRW-LINK']['binance']['status'],'budget_or_deadline')
+        self.assertEqual(r['rows']['KRW-UNKNOWN']['binance']['status'],'unmapped')
+    def test_external_block_and_deadline(self):
+        from surge.realtime_rotation import external
+        from urllib.error import HTTPError
+        from unittest.mock import patch
+        calls=[]
+        def signed(a,*args):
+            calls.append(a);raise HTTPError('https://example.invalid',429,'rate',None,None)
+        with patch('surge.realtime_rotation.time.sleep'):
+            r=external(['KRW-BTC','KRW-ETH','KRW-SOL'],7200,lambda *a:{},lambda:7201,signed)
+            self.assertEqual(calls,['BTC'])
+            self.assertEqual(r['rows']['KRW-ETH']['binance']['status'],'venue_halted')
+            self.assertEqual(r['calls'],4)
+            times=iter([7200,7230])
+            r=external(['KRW-BTC'],7200,lambda *a:self.fail(),lambda:next(times),lambda *a:self.fail())
+            self.assertEqual(r['calls'],0)
+    def test_chain_receipt_revalidation(self):
+        from surge.onchain_erc20 import collect,iso
+        from surge.realtime_chain_context import context
+        from test_onchain_erc20 import FakeClient
+        from copy import deepcopy
+        s=collect(FakeClient(),block_count=3)
+        s['received_at_utc']=iso(6010)
+        record={'status':'received','source':s}
+        a=context(record,'KRW-LINK',6000,6011)
+        self.assertEqual(a['status'],'partial_tagged_scope')
+        self.assertIsNone(a['direction'])
+        self.assertFalse(a['exchange_wide_coverage_proven'])
+        self.assertIsNone(a['flows']['coinbase']['boundary_net_raw'])
+        self.assertEqual(context(record,'KRW-LINK',6000,6005)['status'],'unaligned_or_stale')
+        for field,value in [('parent','0x'+'0'*64),('timestamp',1)]:
+            bad=deepcopy(record);bad['source']['headers'][1][field]=value
+            self.assertEqual(context(bad,'KRW-LINK',6000,6011)['status'],'invalid_observation')
+        bad=deepcopy(record);bad['source']['summary']['LINK']['counts']={'mint':1}
+        self.assertEqual(context(bad,'KRW-LINK',6000,6011)['status'],'invalid_observation')
 if __name__=='__main__':unittest.main()
