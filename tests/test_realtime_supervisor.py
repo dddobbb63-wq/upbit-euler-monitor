@@ -30,4 +30,13 @@ class SupervisorTests(unittest.TestCase):
     def test_chain_unknown(self):
         self.assertIsNone(context({'status':'unavailable'},'KRW-LINK',600,610)['direction'])
         self.assertEqual(context({'status':'received','source':{}},'KRW-LINK',600,610)['status'],'invalid_observation')
+    def test_expanded_host_budget_is_explicit(self):
+        with tempfile.TemporaryDirectory() as d:
+            calls=[]
+            def runner(args,**kw):
+                calls.append(args);return SimpleNamespace(returncode=0)
+            self.assertEqual(run(Path(d),1,90,runner=runner,free=lambda p:MIN_FREE,limit=48),'done')
+            self.assertEqual(calls[0][calls[0].index('--limit')+1],'48')
+            self.assertEqual(json.loads((Path(d)/'supervisor.json').read_text())['verification_limit'],48)
+            with self.assertRaises(ValueError):run(Path(d),1,90,runner=runner,limit=24)
 if __name__=='__main__':unittest.main()
