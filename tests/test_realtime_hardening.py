@@ -85,4 +85,36 @@ class HardeningTests(unittest.TestCase):
             self.assertEqual(context(bad,'KRW-LINK',6000,6011)['status'],'invalid_observation')
         bad=deepcopy(record);bad['source']['summary']['LINK']['counts']={'mint':1}
         self.assertEqual(context(bad,'KRW-LINK',6000,6011)['status'],'invalid_observation')
+    def test_lane_miss_attribution(self):
+        rows={
+          'KRW-A':{'status':'flow_unknown','flow':None,'joint':None,'combined':None},
+          'KRW-B':{'status':'flow_not_confirmed','flow':False,'joint':False,'combined':False},
+          'KRW-C':{'status':'flow_only_book_unknown','flow':True,'joint':None,'combined':None},
+          'KRW-D':{'status':'joint_research_watch','flow':True,'joint':True,'combined':None},
+          'KRW-E':{'status':'joint_research_watch','flow':True,'joint':True,'combined':False}}
+        outcomes={m:{'status':'positive','exit':1000} for m in rows}
+        a=metrics({'rows':rows},outcomes,600)
+        self.assertEqual(a['lane_miss_attribution']['combined'],{'flow_unknown':1,'flow_rule_rejected':1,'book_unknown':1,'external_unknown':1,'external_rule_rejected':1})
+        self.assertEqual(sum(a['lane_miss_attribution']['joint'].values()),a['groups']['joint']['known_missed'])
+    def test_matched_filter_and_unknown_retention(self):
+        from surge.realtime_cohort import compare
+        p=self.pair(1,600);rows=p['prediction']['rows'];out=p['grade']['outcomes']
+        rows['KRW-A']['combined']=True;out['KRW-A']['net_return']=.02
+        rows['KRW-B']={'flow':True,'joint':True,'combined':False,'status':'joint_research_watch'}
+        out['KRW-B']={'status':'unknown'}
+        rows['KRW-C']={'flow':True,'joint':True,'combined':None,'status':'joint_research_watch'}
+        out['KRW-C']={'status':'positive','exit':1000}
+        r=compare([p],'joint','combined')
+        self.assertEqual(r['common_support'],2)
+        self.assertEqual(r['baseline']['n'],2)
+        self.assertEqual(r['conservative_hit_retention'],.5)
+        self.assertFalse(r['research_gate_met'])
+        self.assertFalse(r['promotion_allowed'])
+    def test_nested_filter_integrity(self):
+        from surge.realtime_cohort import compare
+        p=self.pair(1,600);p['prediction']['rows']['KRW-A']['flow']=False
+        # Add a baseline observation so the comparison is active.
+        p['prediction']['rows']['KRW-B']={'flow':True,'joint':False}
+        p['grade']['outcomes']['KRW-B']={'status':'negative'}
+        with self.assertRaises(ValueError):compare([p],'flow','joint')
 if __name__=='__main__':unittest.main()
