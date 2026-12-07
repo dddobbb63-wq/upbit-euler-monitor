@@ -11,7 +11,7 @@ import time
 import uuid
 from surge.market import Upbit
 from surge.orderbook_research import capture
-from surge.realtime_trades import Tape,report
+from surge.realtime_trades import Tape,report,MINUTE
 from surge.realtime_reconcile import reconcile,MAX_MARKETS,MAX_EXPANDED_MARKETS,EXPANDED_START_BUDGET_MS
 from surge.realtime_joint import combine
 from surge.realtime_universe_smoke import InventorySink
@@ -91,13 +91,24 @@ def assemble(client,sink,book,limit,slot,clock=lambda:time.time_ns()//1000000):
     coverage=sink.summary(book);obs=coverage['rows']
     result={'mode':'whole_universe_joint_research_v1','coverage':coverage,'unique_trades':sink.unique,
             'promotion_allowed':False,'complete_trade_coverage_proven':False}
-    if book['termination']!='duration_limit' or sink.first is None:
+    partial=(book['termination'] in ('transport_ended','receive_timeout') and
+             book.get('partial_reconcile_allowed') is True)
+    if (book['termination']!='duration_limit' and not partial) or sink.first is None:
         return {**result,'status':'incomplete_capture','trade':None,'checked':None,'book':book,'joint':None,
                 'rows':[{'market':m,'status':'capture_unverified','flow_flags':None,'wall_flag':None} for m in sorted(obs)]}
     tr=report(sink.tape,sink.markets,sink.session,sink.first,sink.last,book['decision_at_ms'],widths=(1,3,5,15))
+    if partial and tr['closed_end_ms'] <= ((sink.first+MINUTE-1)//MINUTE)*MINUTE:
+        return {**result,'status':'incomplete_capture','trade':tr,'checked':None,'book':book,'joint':None,
+                'rows':[{'market':m,'status':'capture_unverified','flow_flags':None,'wall_flag':None} for m in sorted(obs)]}
     select=verification_plan(tr,book,obs,limit,slot)
     extra={'deadline_ms':tr['decision_at_ms']+EXPANDED_START_BUDGET_MS,'clock_ms':clock} if limit>MAX_MARKETS else {}
     checked=reconcile(client,sink.tape.db,tr,limit=limit,selection=select['selected'],**extra)
+    if partial:
+        # Verify only fully elapsed observed minutes in this interrupted session.
+        # Never combine stale book evidence or present a failed capture as successful.
+        return {**result,'status':'partial_capture_diagnostic','trade':tr,'checked':checked,
+                'book':book,'joint':None,'verification_plan':select,
+                'rows':[{'market':m,'status':'capture_unverified','flow_flags':None,'wall_flag':None} for m in sorted(obs)]}
     joint=combine(tr,checked,book,clock())
     return {**result,'status':'diagnostic','trade':tr,'checked':checked,'book':book,'joint':joint,
             'verification_plan':select,'rows':joint['rows']}
@@ -124,7 +135,8 @@ def main():
     finally:tape.close()
     j=result['joint'];c=result['checked'];tr=result['trade']
     summary={'status':result['status'],'market_count':len(markets),'event_count':b['event_count'],
-             'termination':b['termination'],'unique_trades':sink.unique,'observations':result['coverage']['states'],
+             'termination':b['termination'],'transport_reason':b.get('transport_reason'),
+             'partial_reconcile_allowed':b.get('partial_reconcile_allowed',False),'unique_trades':sink.unique,'observations':result['coverage']['states'],
              'received_event_count':b['received_event_count'],'rejected_book_events':b['rejected_book_events'],
              'markets_with_rejected_books':sum(r['rejected_book_events']>0 for r in b['rows']),
              'book_rejections_by_market':{r['market']:r['book_rejection_reasons'] for r in b['rows'] if r['rejected_book_events']},
