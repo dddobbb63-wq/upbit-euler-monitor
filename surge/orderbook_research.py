@@ -218,6 +218,7 @@ async def capture(markets, seconds, raw, *, max_events=MAX_EVENTS, isolate_inval
     from websockets.exceptions import ConnectionClosed
     tracker=Tracker(markets);deadline=time.monotonic()+seconds
     status='duration_limit';count=0;received_count=0
+    transport_reason=None;partial_reconcile_allowed=False
     request=[{'ticket':str(uuid.uuid4())},
              {'type':'trade','codes':sorted(markets),'is_only_realtime':True},
              {'type':'orderbook','codes':sorted(markets),'level':0,'is_only_realtime':True},
@@ -233,6 +234,8 @@ async def capture(markets, seconds, raw, *, max_events=MAX_EVENTS, isolate_inval
                     msg=await asyncio.wait_for(ws.recv(),timeout=min(left,45))
                 except TimeoutError:
                     status='duration_limit' if time.monotonic()>=deadline else 'receive_timeout'
+                    if status=='receive_timeout':
+                        transport_reason='receive_timeout';partial_reconcile_allowed=True
                     break
                 received=time.time_ns()//1000000;data=json.loads(msg);received_count+=1
                 if data.get('type')=='trade':
@@ -243,12 +246,20 @@ async def capture(markets, seconds, raw, *, max_events=MAX_EVENTS, isolate_inval
                     if record is None:continue
                 raw.write(json.dumps(record,allow_nan=False)+'\n');count+=1
             if received_count>=max_events:status='event_budget'
-    except (ConnectionClosed,OSError,TimeoutError):
+    except ConnectionClosed as exc:
         status='transport_ended'
+        code=exc.rcvd.code if exc.rcvd is not None else None
+        transport_reason='missing_close_frame' if code is None else 'close_'+str(code)
+        partial_reconcile_allowed=code is None or code in (1001,1011,1012)
+    except (OSError,TimeoutError) as exc:
+        status='transport_ended'
+        transport_reason=type(exc).__name__
+        partial_reconcile_allowed=True
     decision=time.time_ns()//1000000
     if count==0:raise RuntimeError('No validated stream observations')
     return {'mode':'orderbook_research_only','termination':status,'event_count':count,
             'decision_at_ms':decision,'rows':tracker.report(decision),
+            'transport_reason':transport_reason,'partial_reconcile_allowed':partial_reconcile_allowed,
             'received_event_count':received_count,'rejected_book_events':sum(tracker.rejected.values()),
             'limitations':['Depth reductions can be fills, cancellations or snapshot effects.',
                            'Coincident buy value is an upper bound, not attributed executions.',
