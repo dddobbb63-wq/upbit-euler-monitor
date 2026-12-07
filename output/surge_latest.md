@@ -1,34 +1,34 @@
 # Surge V2.0
 
-- 완료 캔들 기준 2026-12-07T20:00:00+00:00
-- 신규 신호 0개 / 분석 대상 305개 / 적격 48개
+- 완료 캔들 기준 2026-12-07T21:00:00+00:00
+- 신규 신호 0개 / 분석 대상 305개 / 적격 44개
 
 | 종목 | Surge Score | 현재가 | 신호 | 상승 근거 | 위험 요인 |
 |---|---:|---:|---|---|---|
-| KRW-O | 24.23 | 1168.0 | 관찰 | m15:bb_squeeze_release, h1:btc_outperformance, h4:btc_outperformance | long_trend:insufficient |
-| KRW-BEAM | 22.25 | 4.81 | 관찰 | m15:btc_outperformance, h1:btc_outperformance | — |
-| KRW-PROM | 21.26 | 6480.0 | 관찰 | m15:rsi_bullish_divergence | long_trend:insufficient, market_alert:TRADING_VOLUME_SOARING |
-| KRW-SANC | 21.13 | 66.9 | 관찰 | m15:breakout20, m15:bb_squeeze_release, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:insufficient |
-| KRW-DOS | 18.35 | 69.3 | 관찰 | — | long_trend:insufficient |
-| KRW-PEPE | 17.95 | 0.00493 | 관찰 | h4:btc_outperformance | long_trend:downtrend, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
-| KRW-STX | 17.14 | 290.0 | 관찰 | — | long_trend:downtrend |
-| KRW-ETC | 16.93 | 6430.0 | 관찰 | m15:relative_volume, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-XPL | 16.30 | 35.2 | 관찰 | m15:btc_outperformance, h1:bb_squeeze_release, h1:btc_outperformance, h4:rsi_bullish_divergence, h4:spring_reclaim, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-USDT | 14.34 | 1352.0 | 관찰 | h1:spring_reclaim | — |
-| KRW-NEAR | 14.04 | 3873.0 | 관찰 | h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-MEGA | 12.15 | 54.7 | 관찰 | h1:btc_outperformance | long_trend:downtrend |
-| KRW-WLD | 10.91 | 278.0 | 관찰 | m15:relative_volume | long_trend:downtrend, trade_flow:missing |
-| KRW-BTC | 9.47 | 64292000.0 | 관찰 | — | long_trend:downtrend |
-| KRW-BCH | 9.11 | 252600.0 | 관찰 | — | long_trend:downtrend, trade_flow:missing |
+| KRW-BEAM | 44.81 | 4.64 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:relative_volume, h1:breakout20, h1:btc_outperformance | — |
+| KRW-DOS | 31.57 | 69.9 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:bb_squeeze_release, h1:verified_trade_buy_pressure | long_trend:insufficient |
+| KRW-NEAR | 28.32 | 3926.0 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:bb_squeeze_release, h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-SANC | 24.12 | 67.3 | 관찰 | m15:relative_volume, h1:btc_outperformance, h4:btc_outperformance | long_trend:insufficient |
+| KRW-O | 20.49 | 1167.0 | 관찰 | h1:btc_outperformance, h4:btc_outperformance | long_trend:insufficient |
+| KRW-ETC | 18.81 | 6460.0 | 관찰 | m15:relative_volume | long_trend:downtrend |
+| KRW-MMT | 16.62 | 140.0 | 관찰 | m15:relative_volume, m15:bb_squeeze_release, h1:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-ARB | 15.84 | 143.0 | 관찰 | m15:relative_volume | long_trend:downtrend |
+| KRW-USDT | 15.75 | 1354.0 | 관찰 | h1:rsi_bullish_divergence, h1:spring_reclaim, h1:verified_trade_buy_pressure | — |
+| KRW-BCH | 15.72 | 254900.0 | 관찰 | h1:btc_outperformance | long_trend:downtrend |
+| KRW-PEPE | 15.57 | 0.00496 | 관찰 | h4:btc_outperformance | long_trend:downtrend, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
+| KRW-STX | 15.35 | 290.0 | 관찰 | — | long_trend:downtrend |
+| KRW-XPL | 14.83 | 35.2 | 관찰 | m15:btc_outperformance, h1:btc_outperformance, h4:rsi_bullish_divergence, h4:spring_reclaim, h4:btc_outperformance | long_trend:downtrend, trade_flow:missing |
+| KRW-ADA | 14.64 | 177.0 | 관찰 | m15:relative_volume | long_trend:downtrend, trade_flow:missing |
+| KRW-SEI | 13.04 | 42.0 | 관찰 | m15:relative_volume | long_trend:downtrend, trade_flow:missing |
 
 ## 실험 관찰 순위
 
-- 4시간 +5% 후보 KRW-O, KRW-PROM, KRW-XPL
-- 4시간 비용 차감 후 상승 후보 KRW-BEAM, KRW-O, KRW-MEGA
-- 24시간 +10% 후보 KRW-O, KRW-BEAM, KRW-MEGA
-- 24시간 +20% 후보 KRW-O, KRW-BEAM, KRW-XPL
-- 24시간 +30% 후보 KRW-O, KRW-XPL, KRW-BEAM
-- 24시간 +50% 후보 KRW-O, KRW-ALGO, KRW-ERA
+- 4시간 +5% 후보 KRW-SANC, KRW-O, KRW-BEAM
+- 4시간 비용 차감 후 상승 후보 KRW-BEAM, KRW-O, KRW-DOS
+- 24시간 +10% 후보 KRW-O, KRW-BEAM, KRW-DOS
+- 24시간 +20% 후보 KRW-O, KRW-BEAM, KRW-DOS
+- 24시간 +30% 후보 KRW-O, KRW-BEAM, KRW-SANC
+- 24시간 +50% 후보 KRW-SANC, KRW-O, KRW-BEAM
 - 장기 하락 후 급반등 후보 없음
 - 순위 점수는 검증 중인 우선순위입니다.
 
