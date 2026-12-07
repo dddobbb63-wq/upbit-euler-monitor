@@ -28,6 +28,32 @@ class JointUniverseTests(unittest.TestCase):
         r=assemble(Client(),self.sink,self.book('event_budget'),2,0)
         self.assertEqual(len(r['rows']),4)
         self.assertIsNone(r['joint'])
+    def test_transient_partial_only_independent_diagnostic(self):
+        self.put('KRW-A',0,59999)
+        for i in range(1,4):self.put('KRW-A',i,i*MINUTE+1)
+        self.put('KRW-A',4,245000)
+        b=self.book('transport_ended')
+        b['partial_reconcile_allowed']=True
+        with patch('surge.realtime_universe_joint.reconcile',return_value={'rows':[]}) as rec:
+            r=assemble(None,self.sink,b,1,0,clock=lambda:252000)
+        self.assertEqual(r['status'],'partial_capture_diagnostic')
+        self.assertIsNone(r['joint'])
+        self.assertTrue(rec.called)
+        self.assertTrue(all(x['flow_flags'] is None for x in r['rows']))
+        self.assertFalse(r['promotion_allowed'])
+        b['partial_reconcile_allowed']=False
+        with patch('surge.realtime_universe_joint.reconcile') as rec:
+            r=assemble(None,self.sink,b,1,0)
+        rec.assert_not_called()
+        self.assertEqual(r['status'],'incomplete_capture')
+    def test_transient_without_closed_minutes_never_calls_rest(self):
+        self.put('KRW-A',0,245000)
+        b=self.book('receive_timeout')
+        b['partial_reconcile_allowed']=True
+        with patch('surge.realtime_universe_joint.reconcile') as rec:
+            r=assemble(None,self.sink,b,1,0)
+        rec.assert_not_called()
+        self.assertEqual(r['status'],'incomplete_capture')
     def test_rotation_and_budget(self):
         rows=[{'market':m,'windows':{}} for m in sorted(self.markets)]
         obs={m:{'trade_events':0} for m in self.markets}
