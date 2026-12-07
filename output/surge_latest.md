@@ -5,21 +5,21 @@
 
 | 종목 | Surge Score | 현재가 | 신호 | 상승 근거 | 위험 요인 |
 |---|---:|---:|---|---|---|
-| KRW-O | 24.23 | 1173.0 | 관찰 | m15:bb_squeeze_release, h1:btc_outperformance, h4:btc_outperformance | long_trend:insufficient |
-| KRW-BEAM | 22.25 | 4.78 | 관찰 | m15:btc_outperformance, h1:btc_outperformance | — |
-| KRW-PROM | 21.26 | 6475.0 | 관찰 | m15:rsi_bullish_divergence | long_trend:insufficient, market_alert:TRADING_VOLUME_SOARING |
-| KRW-SANC | 21.13 | 67.4 | 관찰 | m15:breakout20, m15:bb_squeeze_release, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:insufficient |
-| KRW-DOS | 18.35 | 69.5 | 관찰 | — | long_trend:insufficient |
+| KRW-O | 24.23 | 1168.0 | 관찰 | m15:bb_squeeze_release, h1:btc_outperformance, h4:btc_outperformance | long_trend:insufficient |
+| KRW-BEAM | 22.25 | 4.81 | 관찰 | m15:btc_outperformance, h1:btc_outperformance | — |
+| KRW-PROM | 21.26 | 6480.0 | 관찰 | m15:rsi_bullish_divergence | long_trend:insufficient, market_alert:TRADING_VOLUME_SOARING |
+| KRW-SANC | 21.13 | 66.9 | 관찰 | m15:breakout20, m15:bb_squeeze_release, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:insufficient |
+| KRW-DOS | 18.35 | 69.3 | 관찰 | — | long_trend:insufficient |
 | KRW-PEPE | 17.95 | 0.00493 | 관찰 | h4:btc_outperformance | long_trend:downtrend, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
-| KRW-STX | 17.14 | 293.0 | 관찰 | — | long_trend:downtrend |
-| KRW-ETC | 16.93 | 6420.0 | 관찰 | m15:relative_volume, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-XPL | 16.30 | 35.3 | 관찰 | m15:btc_outperformance, h1:bb_squeeze_release, h1:btc_outperformance, h4:rsi_bullish_divergence, h4:spring_reclaim, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-USDT | 14.34 | 1353.0 | 관찰 | h1:spring_reclaim | — |
-| KRW-NEAR | 14.04 | 3882.0 | 관찰 | h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-MEGA | 12.15 | 54.6 | 관찰 | h1:btc_outperformance | long_trend:downtrend |
+| KRW-STX | 17.14 | 290.0 | 관찰 | — | long_trend:downtrend |
+| KRW-ETC | 16.93 | 6430.0 | 관찰 | m15:relative_volume, h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-XPL | 16.30 | 35.2 | 관찰 | m15:btc_outperformance, h1:bb_squeeze_release, h1:btc_outperformance, h4:rsi_bullish_divergence, h4:spring_reclaim, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-USDT | 14.34 | 1352.0 | 관찰 | h1:spring_reclaim | — |
+| KRW-NEAR | 14.04 | 3873.0 | 관찰 | h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-MEGA | 12.15 | 54.7 | 관찰 | h1:btc_outperformance | long_trend:downtrend |
 | KRW-WLD | 10.91 | 278.0 | 관찰 | m15:relative_volume | long_trend:downtrend, trade_flow:missing |
-| KRW-BTC | 9.47 | 64394000.0 | 관찰 | — | long_trend:downtrend |
-| KRW-BCH | 9.11 | 252900.0 | 관찰 | — | long_trend:downtrend, trade_flow:missing |
+| KRW-BTC | 9.47 | 64292000.0 | 관찰 | — | long_trend:downtrend |
+| KRW-BCH | 9.11 | 252600.0 | 관찰 | — | long_trend:downtrend, trade_flow:missing |
 
 ## 실험 관찰 순위
 
