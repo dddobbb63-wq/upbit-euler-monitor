@@ -15,6 +15,7 @@ def inputs():
     s.begin(T-25*STEP)
     for m in s.bars:
         s.bars[m]={k:((k+100)*1000,b) for k,b in bars().items()}
+        s.received_at[m]={k:k+101 for k in s.bars[m]}
     return freeze(s,T,T+20),rest
 
 class Reconcile(unittest.TestCase):
@@ -91,4 +92,16 @@ class Reconcile(unittest.TestCase):
         s,r=inputs();r["records"]["USDT"]={"market":"KRW-USDT","status":"deadline"};r["calls"]=3
         with TemporaryDirectory() as d:
             with self.assertRaises(ValueError):receipt(Path(d)/"r.json",s,r,T+50)
+    def test_local_receipt_timestamp_must_precede_freeze(self):
+        s,r=inputs();s["bars"]["KRW-NEW"][-1]["local_received_at"]=T+21
+        with self.assertRaises(ValueError):reconcile(s,r,T+50)
+
+    def test_strict_receipt_rejects_global_discrepancy(self):
+        s,r=inputs();s["bars"]["KRW-USDT"][-1]["q"]+=100
+        with TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):receipt(Path(d)/"r.json",s,r,T+50)
+        s,r=inputs();s["invalid"]=1
+        with TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):receipt(Path(d)/"r.json",s,r,T+50)
+
 if __name__=="__main__":unittest.main()
