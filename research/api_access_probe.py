@@ -190,11 +190,18 @@ def run(probe):
             for label in ("market_plain","market_details","ticker_single","ticker_all_krw","ticker_pair")),
         limitation="Sequential quotes are not simultaneous. Older exchange update timestamps may reflect inactive markets, not transport failure. No REST/WebSocket parity or prediction implied.")
 
+def transport_pass(report):
+    """Stale exchange updates alone are not an HTTP/response integrity failure."""
+    return (report["all_endpoint_requests_succeeded"] and not report["halted"]
+            and not (set(report["quality_reasons"])-{"ticker_updates_older_than_120s"}))
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--output",type=Path,default=Path("api-access-output/report.json"))
+    p.add_argument("--transport-only",action="store_true",help="Validate endpoint access; retain separate freshness verdict")
     args=p.parse_args()
     report=run(Probe())
+    report["transport_verdict"]="pass" if transport_pass(report) else "fail"
     args.output.parent.mkdir(parents=True,exist_ok=True)
     tmp=args.output.with_suffix(".tmp")
     tmp.write_text(json.dumps(report,allow_nan=False),encoding="utf-8")
@@ -202,7 +209,7 @@ def main():
     print("UPBIT_API_ACCESS "+json.dumps({k:v for k,v in report.items() if k!="quote_rows"},allow_nan=False),flush=True)
     for row in report["quote_rows"]:
         print("UPBIT_QUOTE_ROW "+json.dumps(row,allow_nan=False),flush=True)
-    if report["status"]!="verified_endpoint_snapshot":
+    if not (transport_pass(report) if args.transport_only else report["status"]=="verified_endpoint_snapshot"):
         raise SystemExit(1)
 
 if __name__=="__main__":
