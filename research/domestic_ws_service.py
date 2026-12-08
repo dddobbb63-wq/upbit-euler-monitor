@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from research.domestic_ws import State,subscription,atomic_json,URL,MAX_BYTES
 from research.domestic_fast import inventory,request_upbit,collect,MAX_LAG,RESTRICTED
-from research.domestic_ws_reconcile import freeze,reconcile,receipt,GRACE
+from research.domestic_ws_reconcile import freeze,reconcile,receipt,GRACE,LOOKBACK
 from surge.cross_venue import STEP
 from research.domestic_ws_burnin import evidence,record,summarize
 
@@ -18,6 +18,10 @@ RETRY_DELAYS=(30,60,120)
 def next_smoke_cutoff(now):
     t=(int(now)//STEP+1)*STEP
     return t+STEP if t-now<25 else t
+
+def strict_smoke_cutoff(epoch):
+    # The entire two-hour closed history must be inside the subscribed epoch.
+    return (int(epoch+LOOKBACK)//STEP+1)*STEP
 
 def recovery_delay(attempt,transient):
     return RETRY_DELAYS[attempt] if transient and 0<=attempt<len(RETRY_DELAYS) else None
@@ -44,13 +48,14 @@ async def capture_pair(frozen):
     p=reconcile(frozen,rest,time.time())
     return {**p,"status":"compared" if p["common_bars"] else "no_overlap"},frozen,rest
 
-async def connected_loop(state,root,smoke=False):
+async def connected_loop(state,root,smoke=False,strict_smoke=False):
     import websockets
-    target=next_smoke_cutoff(time.time()) if smoke else None
+    target=None
     async with websockets.connect(URL,open_timeout=12,close_timeout=5,ping_interval=20,ping_timeout=15,
                                   max_size=MAX_BYTES,max_queue=64) as ws:
         await ws.send(json.dumps(subscription(state.bars)))
         state.begin(time.time())
+        if smoke:target=strict_smoke_cutoff(state.epoch) if strict_smoke else next_smoke_cutoff(state.epoch)
         atomic_json(root/"health.json",{"status":"connected","generated_at":time.time(),"promotion_allowed":False})
         last_save=0;last_refresh=time.monotonic();last_cutoff=None;pending=None
         try:
@@ -83,6 +88,8 @@ async def connected_loop(state,root,smoke=False):
                         print("WS_RECONCILE "+json.dumps({k:v for k,v in p.items() if k!="rows"},allow_nan=False),flush=True)
                         if p["status"]!="compared" or p["rest_status"]!="ready" or not p["matched_bars"]:
                             raise RuntimeError("No successful common closed candle comparison")
+                        if strict_smoke and audit["status"]!="pass":
+                            raise RuntimeError("Strict two-hour reconciliation did not pass")
                         return None
                     if audit["status"]=="pass" and p["status"]=="compared" and p["cutoff"]%RECEIPT_INTERVAL==0 and p["eligible"] and p["rest_status"]=="ready" and not p["inventory_added"] and not p["inventory_removed"]:
                         receipt(root/"receipts"/(str(p["cutoff"])+".json"),frozen,rest,time.time())
@@ -108,12 +115,12 @@ async def connected_loop(state,root,smoke=False):
                 atomic_json(root/"summary.json",state.snapshot(time.time()))
                 atomic_json(root/"health.json",{"status":"disconnected","generated_at":time.time(),"promotion_allowed":False})
 
-async def run(root,smoke=False):
+async def run(root,smoke=False,strict_smoke=False):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     rows=await get_inventory();state=State(rows,time.time());attempt=0
     while True:
         try:
-            replacement=await connected_loop(state,root,smoke)
+            replacement=await connected_loop(state,root,smoke,strict_smoke)
             if smoke:return
             if replacement is None:raise RuntimeError("Unexpected session end")
             # One controlled subscription refresh, no overlapping sockets.
@@ -130,8 +137,10 @@ async def run(root,smoke=False):
 def main():
     import argparse
     p=argparse.ArgumentParser()
-    p.add_argument("--smoke",action="store_true")
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument("--smoke",action="store_true")
+    modes.add_argument("--strict-smoke",action="store_true")
     p.add_argument("--output",default="ws-service-output")
     a=p.parse_args()
-    asyncio.run(run(a.output,a.smoke))
+    asyncio.run(run(a.output,a.smoke or a.strict_smoke,a.strict_smoke))
 if __name__=="__main__":main()
