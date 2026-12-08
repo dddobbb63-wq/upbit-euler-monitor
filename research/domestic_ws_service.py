@@ -8,6 +8,7 @@ from research.domestic_ws import State,subscription,atomic_json,URL,MAX_BYTES
 from research.domestic_fast import inventory,request_upbit,collect,MAX_LAG,RESTRICTED
 from research.domestic_ws_reconcile import freeze,reconcile,receipt,GRACE
 from surge.cross_venue import STEP
+from research.domestic_ws_burnin import evidence,record,summarize
 
 RECONCILE_INTERVAL=1800
 RECEIPT_INTERVAL=21600
@@ -70,6 +71,12 @@ async def connected_loop(state,root,smoke=False):
                 if pending is not None and pending.done():
                     p,frozen,rest=pending.result();pending=None
                     atomic_json(root/"reconcile.json",p)
+                    audit=evidence(p,frozen,rest,time.time())
+                    atomic_json(root/"reconcile-audit.json",audit)
+                    print("WS_RECONCILE_AUDIT "+json.dumps(audit,allow_nan=False),flush=True)
+                    if not smoke:
+                        record(root/"burnin",audit)
+                        atomic_json(root/"burnin-summary.json",summarize(root/"burnin",time.time()))
                     if smoke:
                         if frozen is not None:atomic_json(root/"stream-freeze.json",frozen)
                         if rest is not None:atomic_json(root/"rest-snapshot.json",rest)
@@ -77,7 +84,7 @@ async def connected_loop(state,root,smoke=False):
                         if p["status"]!="compared" or p["rest_status"]!="ready" or not p["matched_bars"]:
                             raise RuntimeError("No successful common closed candle comparison")
                         return None
-                    if p["status"]=="compared" and p["cutoff"]%RECEIPT_INTERVAL==0 and p["eligible"] and p["rest_status"]=="ready" and not p["inventory_added"] and not p["inventory_removed"]:
+                    if audit["status"]=="pass" and p["status"]=="compared" and p["cutoff"]%RECEIPT_INTERVAL==0 and p["eligible"] and p["rest_status"]=="ready" and not p["inventory_added"] and not p["inventory_removed"]:
                         receipt(root/"receipts"/(str(p["cutoff"])+".json"),frozen,rest,time.time())
                     if p.get("inventory_added") or p.get("inventory_removed"):
                         return await get_inventory()
