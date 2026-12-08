@@ -80,7 +80,7 @@
           "long_trend:downtrend"
         ],
         "baseline_score": 1.11,
-        "ticker_move_from_closed": -0.0014204545454546968,
+        "ticker_move_from_closed": 0.0,
         "signal_eligible": false,
         "evidence": {
           "day_rsi": 42.119117116377105,
@@ -104,25 +104,25 @@
   },
   "schema_version": "2.1",
   "as_of_utc": "2026-12-07T23:00:00+00:00",
-  "available_at_utc": "2026-12-07T23:07:43.400046+00:00",
-  "market_observed_utc": "2026-12-07T23:04:29+00:00",
+  "available_at_utc": "2026-12-08T00:00:34.802776+00:00",
+  "market_observed_utc": "2026-12-07T23:59:09+00:00",
   "market_count": 305,
   "fresh_h1_count": 287,
   "eligible_count": 42,
   "signal_count": 0,
-  "verified_trade_count": 22,
+  "verified_trade_count": 18,
   "timing": {
     "stage_seconds": {
-      "market_and_ticker": 0.878,
-      "base_frame_collection": 180.654,
-      "initial_scoring_and_reconciliation": 1.299,
-      "watch_m5_collection": 4.933,
-      "trade_collection": 6.466,
-      "final_scoring": 0.242,
-      "archived_backtest_refresh": 0.034
+      "market_and_ticker": 1.192,
+      "base_frame_collection": 76.96,
+      "initial_scoring_and_reconciliation": 1.199,
+      "watch_m5_collection": 0.012,
+      "trade_collection": 6.688,
+      "final_scoring": 0.208,
+      "archived_backtest_refresh": 0.044
     },
-    "pre_report_seconds": 194.512,
-    "candle_to_available_seconds": 463.4
+    "pre_report_seconds": 86.314,
+    "candle_to_available_seconds": 3634.803
   },
   "weights": {
     "volume": 25,
@@ -183,8 +183,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 1168.0,
-      "ticker_timestamp_ms": 1796684662185,
+      "price": 1162.0,
+      "ticker_timestamp_ms": 1796687916661,
       "last_closed_price": 1187.0,
       "last_24h_closed_return": 0.015397775876817787,
       "market_event": {
@@ -693,7 +693,7 @@
         ]
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-USDT",
@@ -742,8 +742,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 1354.0,
-      "ticker_timestamp_ms": 1796684669192,
+      "price": 1355.0,
+      "ticker_timestamp_ms": 1796687948325,
       "last_closed_price": 1354.0,
       "last_24h_closed_return": -0.011678832116788329,
       "market_event": {
@@ -1247,7 +1247,7 @@
         "btc_relative_frames": []
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-SANC",
@@ -1296,8 +1296,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 68.3,
-      "ticker_timestamp_ms": 1796684642487,
+      "price": 70.6,
+      "ticker_timestamp_ms": 1796687948333,
       "last_closed_price": 68.3,
       "last_24h_closed_return": 0.010355029585798814,
       "market_event": {
@@ -1841,7 +1841,7 @@
         }
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-NEAR",
@@ -1890,8 +1890,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 3944.0,
-      "ticker_timestamp_ms": 1796684664121,
+      "price": 3974.0,
+      "ticker_timestamp_ms": 1796687936647,
       "last_closed_price": 3933.0,
       "last_24h_closed_return": -0.007319535588086845,
       "market_event": {
@@ -2391,7 +2391,7 @@
         "btc_relative_frames": []
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-ADA",
@@ -2441,7 +2441,7 @@
         "reliability": "pass"
       },
       "price": 176.0,
-      "ticker_timestamp_ms": 1796684668668,
+      "ticker_timestamp_ms": 1796687946364,
       "last_closed_price": 177.0,
       "last_24h_closed_return": 0.01724137931034475,
       "market_event": {
@@ -2939,7 +2939,7 @@
         "btc_relative_frames": []
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-STX",
@@ -2988,8 +2988,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 289.0,
-      "ticker_timestamp_ms": 1796684668013,
+      "price": 288.0,
+      "ticker_timestamp_ms": 1796687945014,
       "last_closed_price": 289.0,
       "last_24h_closed_return": 0.024822695035461084,
       "market_event": {
@@ -3465,26 +3465,27 @@
       },
       "aggregate_mismatches": [],
       "trade_flow": {
-        "status": "verified",
-        "reason": null,
+        "status": "missing",
+        "reason": "trades_do_not_reconcile_with_candles",
         "start_utc": "2026-12-07T22:00:00+00:00",
         "end_utc": "2026-12-07T23:00:00+00:00",
-        "trade_count": 82,
-        "buy_value_share": 0.5042725748511683,
-        "buy_sell_value_ratio": 1.0172375972537149,
-        "cvd_base": 2140.057961829996,
-        "cvd_krw": 737662.4765159488
+        "trade_count": null,
+        "buy_value_share": null,
+        "buy_sell_value_ratio": null,
+        "cvd_base": null,
+        "cvd_krw": null
       },
       "reasons": [
         "m15:relative_volume"
       ],
       "risks": [
-        "long_trend:downtrend"
+        "long_trend:downtrend",
+        "trade_flow:missing"
       ],
       "missing": {
         "ticker": false,
         "euler": false,
-        "trade_flow": false,
+        "trade_flow": true,
         "btc_relative_frames": [
           "m5"
         ]
@@ -3524,7 +3525,7 @@
         }
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-BCH",
@@ -3573,8 +3574,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 252100.0,
-      "ticker_timestamp_ms": 1796684647670,
+      "price": 251700.0,
+      "ticker_timestamp_ms": 1796687938944,
       "last_closed_price": 253000.0,
       "last_24h_closed_return": 0.03688524590163933,
       "market_event": {
@@ -4071,7 +4072,7 @@
         "btc_relative_frames": []
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-BTC",
@@ -4120,8 +4121,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 64624000.0,
-      "ticker_timestamp_ms": 1796684668670,
+      "price": 64374000.0,
+      "ticker_timestamp_ms": 1796687948488,
       "last_closed_price": 64622000.0,
       "last_24h_closed_return": 0.030522421381641962,
       "market_event": {
@@ -4621,7 +4622,7 @@
         "btc_relative_frames": []
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-DOS",
@@ -4670,8 +4671,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 69.3,
-      "ticker_timestamp_ms": 1796684615556,
+      "price": 69.2,
+      "ticker_timestamp_ms": 1796687939997,
       "last_closed_price": 69.5,
       "last_24h_closed_return": 0.013119533527696792,
       "market_event": {
@@ -5152,30 +5153,31 @@
       },
       "aggregate_mismatches": [],
       "trade_flow": {
-        "status": "verified",
-        "reason": null,
+        "status": "missing",
+        "reason": "trades_do_not_reconcile_with_candles",
         "start_utc": "2026-12-07T22:00:00+00:00",
         "end_utc": "2026-12-07T23:00:00+00:00",
-        "trade_count": 71,
-        "buy_value_share": 0.3077171237407659,
-        "buy_sell_value_ratio": 0.4444962229941642,
-        "cvd_base": -138210.68163274994,
-        "cvd_krw": -9614269.849675411
+        "trade_count": null,
+        "buy_value_share": null,
+        "buy_sell_value_ratio": null,
+        "cvd_base": null,
+        "cvd_krw": null
       },
       "reasons": [],
       "risks": [
-        "long_trend:insufficient"
+        "long_trend:insufficient",
+        "trade_flow:missing"
       ],
       "missing": {
         "ticker": false,
         "euler": false,
-        "trade_flow": false,
+        "trade_flow": true,
         "btc_relative_frames": [
           "m5"
         ]
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-TRX",
@@ -5225,7 +5227,7 @@
         "reliability": "pass"
       },
       "price": 361.0,
-      "ticker_timestamp_ms": 1796684662180,
+      "ticker_timestamp_ms": 1796687934030,
       "last_closed_price": 361.0,
       "last_24h_closed_return": 0.0,
       "market_event": {
@@ -5724,7 +5726,7 @@
         "btc_relative_frames": []
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-ETC",
@@ -5774,7 +5776,7 @@
         "reliability": "pass"
       },
       "price": 6415.0,
-      "ticker_timestamp_ms": 1796684668661,
+      "ticker_timestamp_ms": 1796687944665,
       "last_closed_price": 6440.0,
       "last_24h_closed_return": 0.024661893396976886,
       "market_event": {
@@ -6274,7 +6276,7 @@
         ]
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-XLM",
@@ -6323,8 +6325,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 170.0,
-      "ticker_timestamp_ms": 1796684626971,
+      "price": 168.0,
+      "ticker_timestamp_ms": 1796687947674,
       "last_closed_price": 170.0,
       "last_24h_closed_return": 0.04938271604938271,
       "market_event": {
@@ -6822,7 +6824,7 @@
         "btc_relative_frames": []
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-PEPE",
@@ -6873,8 +6875,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 0.0049,
-      "ticker_timestamp_ms": 1796684655295,
+      "price": 0.00488,
+      "ticker_timestamp_ms": 1796687909246,
       "last_closed_price": 0.00492,
       "last_24h_closed_return": 0.029288702928870203,
       "market_event": {
@@ -7310,7 +7312,7 @@
         "btc_relative_frames": []
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-SHIB",
@@ -7359,8 +7361,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 0.00448,
-      "ticker_timestamp_ms": 1796684649969,
+      "price": 0.00445,
+      "ticker_timestamp_ms": 1796687939633,
       "last_closed_price": 0.00446,
       "last_24h_closed_return": 0.015945330296127658,
       "market_event": {
@@ -7791,7 +7793,7 @@
         "btc_relative_frames": []
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     },
     {
       "market": "KRW-XRP",
@@ -7840,8 +7842,8 @@
         "chase": "pass",
         "reliability": "pass"
       },
-      "price": 1075.0,
-      "ticker_timestamp_ms": 1796684668996,
+      "price": 1068.0,
+      "ticker_timestamp_ms": 1796687947021,
       "last_closed_price": 1073.0,
       "last_24h_closed_return": 0.02385496183206115,
       "market_event": {
@@ -8272,7 +8274,7 @@
         "btc_relative_frames": []
       },
       "as_of_utc": "2026-12-07T23:00:00+00:00",
-      "available_at_utc": "2026-12-07T23:07:43.400046+00:00"
+      "available_at_utc": "2026-12-08T00:00:34.802776+00:00"
     }
   ],
   "forecast_watch": {
@@ -8293,19 +8295,19 @@
           "market": "KRW-O",
           "score": 61.58,
           "surge_score": 32.33,
-          "price": 1168.0
+          "price": 1162.0
         },
         {
           "market": "KRW-SANC",
           "score": 51.37,
           "surge_score": 23.23,
-          "price": 68.3
+          "price": 70.6
         },
         {
           "market": "KRW-BCH",
           "score": 48.07,
           "surge_score": 19.87,
-          "price": 252100.0
+          "price": 251700.0
         }
       ],
       "net_up_4h": [
@@ -8313,19 +8315,19 @@
           "market": "KRW-O",
           "score": 66.23,
           "surge_score": 32.33,
-          "price": 1168.0
+          "price": 1162.0
         },
         {
           "market": "KRW-XLM",
           "score": 60.78,
           "surge_score": 16.86,
-          "price": 170.0
+          "price": 168.0
         },
         {
           "market": "KRW-NEAR",
           "score": 55.58,
           "surge_score": 22.51,
-          "price": 3944.0
+          "price": 3974.0
         }
       ],
       "24h_10pct": [
@@ -8333,19 +8335,19 @@
           "market": "KRW-O",
           "score": 60.38,
           "surge_score": 32.33,
-          "price": 1168.0
+          "price": 1162.0
         },
         {
           "market": "KRW-NEAR",
           "score": 52.21,
           "surge_score": 22.51,
-          "price": 3944.0
+          "price": 3974.0
         },
         {
           "market": "KRW-SANC",
           "score": 51.96,
           "surge_score": 23.23,
-          "price": 68.3
+          "price": 70.6
         }
       ],
       "24h_20pct": [
@@ -8353,19 +8355,19 @@
           "market": "KRW-O",
           "score": 61.0,
           "surge_score": 32.33,
-          "price": 1168.0
+          "price": 1162.0
         },
         {
           "market": "KRW-SANC",
           "score": 52.0,
           "surge_score": 23.23,
-          "price": 68.3
+          "price": 70.6
         },
         {
           "market": "KRW-NEAR",
           "score": 48.68,
           "surge_score": 22.51,
-          "price": 3944.0
+          "price": 3974.0
         }
       ],
       "24h_30pct": [
@@ -8373,19 +8375,19 @@
           "market": "KRW-O",
           "score": 61.62,
           "surge_score": 32.33,
-          "price": 1168.0
+          "price": 1162.0
         },
         {
           "market": "KRW-SANC",
           "score": 52.04,
           "surge_score": 23.23,
-          "price": 68.3
+          "price": 70.6
         },
         {
           "market": "KRW-NEAR",
           "score": 45.15,
           "surge_score": 22.51,
-          "price": 3944.0
+          "price": 3974.0
         }
       ],
       "24h_50pct": [
@@ -8393,19 +8395,19 @@
           "market": "KRW-O",
           "score": 62.85,
           "surge_score": 32.33,
-          "price": 1168.0
+          "price": 1162.0
         },
         {
           "market": "KRW-ALGO",
           "score": 52.14,
           "surge_score": 6.01,
-          "price": 150.0
+          "price": 151.0
         },
         {
           "market": "KRW-SANC",
           "score": 52.11,
           "surge_score": 23.23,
-          "price": 68.3
+          "price": 70.6
         }
       ]
     }
