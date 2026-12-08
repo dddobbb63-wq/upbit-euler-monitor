@@ -28,7 +28,11 @@ class BurninTests(unittest.TestCase):
             for k in range(48):
                 cutoff=t-k*SLOT
                 body={"mode":"local_ws_burnin_v1","cutoff":cutoff,"observed_at":cutoff+60,
-                      "status":"pass","reasons":[],"promotion_allowed":False}
+                      "status":"pass","reasons":[],"promotion_allowed":False,
+                      "strict_window_pass":True,"stream_epoch":cutoff-7200,
+                      "stream_sha256":"a"*64,"rest_sha256":"b"*64,
+                      "counts":{"markets":3,"common_bars":72,"matched_bars":72,"mismatch_bars":0,
+                                "comparable_markets":3,"full_window_matched_markets":3,"eligible":2}}
                 row=dict(body,sha256=digest(body))
                 record(d,row)
             with self.assertRaises(FileExistsError):record(d,row)
@@ -38,5 +42,15 @@ class BurninTests(unittest.TestCase):
             self.assertEqual(out["windows"]["72"]["status"],"unverified")
             (Path(d)/(str(t)+".json")).write_text("{}")
             self.assertEqual(summarize(d,t+241)["windows"]["24"]["degraded"],1)
+
+    def test_pass_label_without_strict_evidence_is_degraded(self):
+        t=1800*1000000
+        with TemporaryDirectory() as d:
+            body={"mode":"local_ws_burnin_v1","cutoff":t,"observed_at":t+60,
+                  "status":"pass","reasons":[],"promotion_allowed":False}
+            record(d,dict(body,sha256=digest(body)))
+            out=summarize(d,t+241)
+            self.assertEqual(out["windows"]["24"]["passed"],0)
+            self.assertEqual(out["windows"]["24"]["degraded"],1)
 
 if __name__=="__main__":unittest.main()
