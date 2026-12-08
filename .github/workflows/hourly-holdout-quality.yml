@@ -1,0 +1,27 @@
+name: Hourly holdout quality audit
+on:
+  pull_request:
+    paths:
+      - 'research/hourly_holdout_quality.py'
+      - 'research/test_hourly_holdout_quality.py'
+      - '.github/workflows/hourly-holdout-quality.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_hourly_holdout_quality -v
+      - run: python -m research.hourly_holdout_quality output/backtest_summary.json > holdout-quality.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hourly-holdout-quality
+          path: holdout-quality.json
+          retention-days: 30
