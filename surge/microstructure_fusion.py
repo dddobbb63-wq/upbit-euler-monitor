@@ -12,13 +12,13 @@ from surge.microstructure_research import (Client,collect_trades,collect_books,
     normalize_ticks,reconcile,trade_metrics,book,book_change,MAX_CALLS,RESTRICTED)
 from surge.cross_venue import normalize,STEP
 from surge.integrated_shadow import digest,timestamp,MAX_MARKET_AGE
-from surge.altcoin_prospective import assess
+from surge.flow_comparison import evaluate_intent, compare
 from surge.second_leg_replay import TARGET,HORIZON
 from surge.shadow_auto_eval import api,artifacts,download,members
 from surge.market import utc
 
 MODE='microstructure_matched_prospective_v1'
-BRANCH='research/v10-7-1-microstructure-fusion'
+BRANCHES={'research/v10-7-1-microstructure-fusion','review/upbit-paired-flow-20261203'}
 WORKFLOW='.github/workflows/microstructure-fusion.yml'
 MAX_POOL=4
 BONUS_CAP=10.
@@ -123,7 +123,7 @@ def validate(snapshot,pred,receipt,now):
 def restore(repo,run_id):
     rid=api(f'repos/{repo}')['id'];run=api(f'repos/{repo}/actions/runs/{run_id}')
     if (run['id']!=run_id or run['conclusion']!='success' or run['event'] not in ('pull_request','workflow_dispatch')
-        or run['head_sha']!=os.environ['GITHUB_SHA'] or run['head_branch']!=BRANCH
+        or run['head_sha']!=os.environ['GITHUB_SHA'] or run['head_branch'] not in BRANCHES
         or run['repository']['id']!=rid or run['head_repository']['id']!=rid
         or run['path'].split('@')[0]!=WORKFLOW):raise ValueError('Unexpected source run or changed revision')
     aa=artifacts(repo,run,f"micro-intent-{run_id}-{run['run_attempt']}",16*1024*1024)
@@ -146,12 +146,9 @@ def main():
     else:
         s,pred,receipt=restore(os.environ['GITHUB_REPOSITORY'],a.run_id)
         now=time.time();pub=validate(s,pred,receipt,now)
-        result=assess(pred,pub,now,market_for=lambda m:m)
-        result.update(mode='microstructure_matched_outcomes_v1',receipt=receipt,
-                      competitive=pred['competitive'],rank_changed=pred['rank_changed'])
-        result['limitations']+=['Compare domestic_common with flow_common only on identical verified flow support.',
-            'Noncompetitive or unchanged ranks cannot show incremental ranking benefit.',
-            'No book score; observed depth is not absorption or cancellation evidence.']
+        result=evaluate_intent(pred,pub,now)
+        result['receipt']=receipt
+        result['comparison']=compare([result])
         write('outcomes.json',result)
         print('MICRO_OUTCOMES '+json.dumps(result,allow_nan=False),flush=True)
 if __name__=='__main__':main()
