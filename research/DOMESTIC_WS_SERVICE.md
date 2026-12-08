@@ -47,3 +47,6 @@ outcomes remain required for any accuracy or operating reliability claims.
 
 ## 2026-12-09 evidence hardening
 Exchange message timestamp and local receipt time are recorded separately. Legacy freezes without local receipt time cannot be graded as strict evidence. Receipts require whole-universe discrepancy-free coverage, not merely one eligible market. The 24/72-hour ledger requires 48/144 elapsed half-hour slots with coherent strict-window evidence; prior status-only records cannot qualify. These are local, sampled comparisons, not externally attested continuous uptime. CI now uses the PR merge ref to test compatibility with current main. No host is provisioned by this change.
+
+## Optional bounded two-hour live diagnostic
+Run `python -m research.domestic_ws_service --strict-smoke` or select `strict_two_hour` on the merged workflow's manual dispatch. One uninterrupted subscription is warmed for the entire two-hour window, then exactly one independent REST scan is compared. Any strict audit failure exits nonzero; restriction handling remains fail-closed. No periodic schedule or deployment is enabled. The short smoke remains a diagnostic, not a parity pass. A two-hour pass cannot substitute for the 24/72-hour sampled burn-in or continuous uptime evidence.
