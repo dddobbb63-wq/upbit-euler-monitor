@@ -44,3 +44,6 @@ Do not run concurrent REST graders or other collectors from the same IP without
 a shared rate limit. Grading is research-only; no order execution or production
 score changes. A host burn-in, independent attestation and mature prediction
 outcomes remain required for any accuracy or operating reliability claims.
+
+## 2026-12-09 evidence hardening
+Exchange message timestamp and local receipt time are recorded separately. Legacy freezes without local receipt time cannot be graded as strict evidence. Receipts require whole-universe discrepancy-free coverage, not merely one eligible market. The 24/72-hour ledger requires 48/144 elapsed half-hour slots with coherent strict-window evidence; prior status-only records cannot qualify. These are local, sampled comparisons, not externally attested continuous uptime. CI now uses the PR merge ref to test compatibility with current main. No host is provisioned by this change.
