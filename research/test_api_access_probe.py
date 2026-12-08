@@ -36,6 +36,8 @@ class ApiAccessTests(unittest.TestCase):
         self.assertEqual(r["fresh_ticker_rows"],2)
         self.assertEqual(r["calls"],5)
         self.assertFalse(r["promotion_allowed"])
+        self.assertTrue(r["all_endpoint_requests_succeeded"])
+        self.assertEqual(r["stale_ticker_markets"],[])
 
     def test_http_418_halts_every_endpoint(self):
         r=run(probe(http(418)))
@@ -65,6 +67,14 @@ class ApiAccessTests(unittest.TestCase):
         self.assertIn("market_set_mismatch",summarize(MARKETS,QUOTES[:1],NOW)["quality_reasons"])
         self.assertEqual(summarize(MARKETS,QUOTES+QUOTES,NOW)["status"],"degraded")
         self.assertEqual(summarize(MARKETS,QUOTES,NOW+121)["status"],"degraded")
+
+    def test_separate_stale_future_invalid(self):
+        r=summarize(MARKETS,[dict(QUOTES[0],timestamp=(NOW-121)*1000),dict(QUOTES[1],timestamp=(NOW+1)*1000)],NOW)
+        self.assertEqual(r["stale_ticker_markets"],["KRW-BTC"])
+        self.assertEqual(r["future_ticker_markets"],["KRW-ETH"])
+        self.assertEqual(r["invalid_ticker_markets"],[])
+        r=summarize(MARKETS,[dict(QUOTES[0],trade_price=0),QUOTES[1]],NOW)
+        self.assertEqual(r["invalid_ticker_markets"],["KRW-BTC"])
 
     def test_empty_and_invalid_response(self):
         p=probe([])
