@@ -76,6 +76,16 @@ class ApiAccessTests(unittest.TestCase):
         r=summarize(MARKETS,[dict(QUOTES[0],trade_price=0),QUOTES[1]],NOW)
         self.assertEqual(r["invalid_ticker_markets"],["KRW-BTC"])
 
+    def test_transport_verdict_never_promotes_stale_data(self):
+        from research.api_access_probe import transport_pass
+        stale=[dict(r,timestamp=(NOW-121)*1000) for r in QUOTES]
+        r=run(probe(MARKETS,MARKETS,QUOTES[:1],stale,QUOTES))
+        self.assertTrue(transport_pass(r))
+        self.assertEqual(r["status"],"degraded")
+        self.assertFalse(r["promotion_allowed"])
+        bad=run(probe(MARKETS,MARKETS,QUOTES[:1],QUOTES[:1],QUOTES))
+        self.assertFalse(transport_pass(bad))
+
     def test_empty_and_invalid_response(self):
         p=probe([])
         self.assertIsNone(p.request("test","market/all"))
