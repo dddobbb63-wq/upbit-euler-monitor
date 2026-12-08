@@ -126,6 +126,7 @@ def summarize(inventory, tickers, now):
     valid = 0
     stale, invalid, future = [], [], []
     quotes = []
+    quote_rows = []
     for row in tickers or []:
         p, stamp = row.get("trade_price"), row.get("timestamp")
         name = row.get("market")
@@ -137,6 +138,12 @@ def summarize(inventory, tickers, now):
             stale.append(name)
         else:
             valid += 1
+        state = "invalid" if name in invalid else "future" if name in future else "stale" if name in stale else "fresh"
+        quote_rows.append({"market":name,"price":p if state!="invalid" else None,
+                           "exchange_update_ms":stamp if type(stamp) is int else None,
+                           "trade_timestamp_ms":row.get("trade_timestamp") if type(row.get("trade_timestamp")) is int else None,
+                           "age_seconds":round(now-stamp/1000,3) if type(stamp) is int else None,
+                           "freshness":state})
         if row.get("market")=="KRW-BTC":
             quotes.append({k:row.get(k) for k in ("market","trade_price","timestamp","trade_timestamp")})
     if not tickers or invalid or future:
@@ -150,7 +157,7 @@ def summarize(inventory, tickers, now):
             "future_ticker_markets":future, "ticker_freshness_limit_seconds":MAX_AGE,
             "missing_markets":sorted(expected-actual) if expected and actual is not None else None,
             "unexpected_markets":sorted(actual-expected) if expected and actual is not None else None,
-            "sample_quotes":quotes, "quality_reasons":reasons,
+            "sample_quotes":quotes, "quote_rows":quote_rows, "quality_reasons":reasons,
             "status":"verified_endpoint_snapshot" if not reasons else "degraded"}
 
 def run(probe):
@@ -185,7 +192,9 @@ def main():
     tmp=args.output.with_suffix(".tmp")
     tmp.write_text(json.dumps(report,allow_nan=False),encoding="utf-8")
     tmp.replace(args.output)
-    print("UPBIT_API_ACCESS "+json.dumps(report,allow_nan=False),flush=True)
+    print("UPBIT_API_ACCESS "+json.dumps({k:v for k,v in report.items() if k!="quote_rows"},allow_nan=False),flush=True)
+    for row in report["quote_rows"]:
+        print("UPBIT_QUOTE_ROW "+json.dumps(row,allow_nan=False),flush=True)
     if report["status"]!="verified_endpoint_snapshot":
         raise SystemExit(1)
 
