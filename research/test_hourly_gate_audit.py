@@ -49,3 +49,31 @@ class GateAudit(unittest.TestCase):
         self.assertIsNone(a["h4_context"])
         self.assertFalse(a["low_liquidity_context"])
         self.assertIn("reliability", a["blockers"])
+
+    def test_liquidity_tiers_and_verified_expansion(self):
+        r = row(timeframes={"day":{"median_value20":220_000_000},
+                            "h4":{"rvol20":12,"return_1":.04}},
+                data_quality={"h4":{"contiguous":21,"unverified_intervals":0}})
+        a = audit([r])
+        e = a["records"][0]["liquidity_evidence"]
+        self.assertEqual(e["liquidity_tier"],"100m_to_under_500m")
+        self.assertTrue(e["h4_expansion_context"])
+        self.assertEqual(e["execution_cost_status"],"unverified")
+        self.assertEqual(a["counts"]["low_liquidity_h4:expansion"],1)
+        self.assertFalse(e["promotion_allowed"])
+
+    def test_unverified_history_never_becomes_verified_expansion(self):
+        r = row(data_quality={"h4":{"contiguous":20,"unverified_intervals":0}})
+        e = audit([r])["records"][0]["liquidity_evidence"]
+        self.assertIsNone(e["h4_expansion_context"])
+        self.assertEqual(e["liquidity_tier"],"unknown")
+        r["data_quality"]["h4"]["contiguous"]=21
+        r["aggregate_mismatches"]=[{"parent":"h4"}]
+        self.assertIsNone(audit([r])["records"][0]["liquidity_evidence"]["h4_expansion_context"])
+
+    def test_tier_boundaries(self):
+        for value,tier in ((99_999_999,"under_100m"),(100_000_000,"100m_to_under_500m"),
+                           (499_999_999,"100m_to_under_500m"),(500_000_000,"500m_or_more"),
+                           (-1,"unknown"),(float("inf"),"unknown")):
+            r=row(timeframes={"day":{"median_value20":value}})
+            self.assertEqual(audit([r])["records"][0]["liquidity_evidence"]["liquidity_tier"],tier)
