@@ -27,11 +27,13 @@ class State:
     def __init__(self,rows,started):
         self.rows=rows;self.started=started;self.epoch=started
         self.bars={r["market"]:{} for r in rows.values()}
+        self.received_at={m:{} for m in self.bars}
         self.connected=False;self.messages=0;self.invalid=0;self.duplicates=0;self.revisions=0
         self.gaps=0;self.last_message=None
     def begin(self,now):
         self.epoch=now;self.connected=True
         self.bars={m:{} for m in self.bars}
+        self.received_at={m:{} for m in self.bars}
         self.last_message=None
     def disconnect(self):
         self.connected=False;self.gaps+=1
@@ -60,14 +62,16 @@ class State:
                 if b.v<oldbar.v or b.q<oldbar.q or b.h<oldbar.h or b.l>oldbar.l or b.o!=oldbar.o:
                     raise ValueError("Nonmonotonic candle revision")
                 self.revisions+=1
-            self.bars[m][t]=(ts,b);self.last_message=now
+            self.bars[m][t]=(ts,b);self.received_at[m][t]=now;self.last_message=now
             return True
         except (ValueError,KeyError,TypeError,AttributeError,OverflowError):
             self.invalid+=1;return False
     def prune(self,now):
-        for rows in self.bars.values():
+        for market,rows in self.bars.items():
             for t in list(rows):
-                if t<now-KEEP-STEP:del rows[t]
+                if t<now-KEEP-STEP:
+                    del rows[t]
+                    self.received_at[market].pop(t,None)
     def snapshot(self,now):
         t=int(now-GRACE)//STEP*STEP
         self.prune(now)
