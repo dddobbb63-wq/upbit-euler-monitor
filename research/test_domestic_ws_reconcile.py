@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from research.domestic_ws_reconcile import freeze,reconcile,receipt,grade_receipt
-from research.domestic_ws_service import next_smoke_cutoff,recovery_delay
+from research.domestic_ws_service import next_smoke_cutoff,recovery_delay,strict_smoke_cutoff
 from research.domestic_ws import State
 from research.test_domestic_fast import fixture,bars
 from research.test_universe_discovery import T
@@ -103,5 +103,12 @@ class Reconcile(unittest.TestCase):
         s,r=inputs();s["invalid"]=1
         with TemporaryDirectory() as d:
             with self.assertRaises(ValueError):receipt(Path(d)/"r.json",s,r,T+50)
+
+    def test_strict_smoke_target_has_entire_warmup(self):
+        for epoch in (T,T+0.25,T+STEP-1,T+STEP):
+            target=strict_smoke_cutoff(epoch)
+            self.assertEqual(target%STEP,0)
+            self.assertGreaterEqual(target-24*STEP,epoch)
+            self.assertLessEqual(target-epoch,25*STEP)
 
 if __name__=="__main__":unittest.main()
