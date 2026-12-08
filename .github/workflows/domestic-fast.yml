@@ -4,6 +4,11 @@ on:
     - cron: '1,6,11,16,21,26,31,36,41,46,51,56 * * * *'
     - cron: '37 1,7,13,19 * * *'
   workflow_dispatch:
+    inputs:
+      align_next:
+        description: 'If runner is late, wait once for the next non-fixed research cutoff'
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'research/domestic_fast*.py'
@@ -47,6 +52,7 @@ jobs:
           python-version: '3.11'
       - env:
           DOMESTIC_FAST_VALIDATE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          DOMESTIC_FAST_ALIGN_NEXT: ${{ github.event_name == 'workflow_dispatch' && inputs.align_next && '1' || '0' }}
         run: python -m research.domestic_fast
       - uses: actions/upload-artifact@v4
         if: always()
