@@ -136,4 +136,43 @@ class DomesticFast(unittest.TestCase):
         delay=validation_delay(T+200)
         self.assertEqual(cutoff_at(T+200+delay),T+STEP)
         self.assertEqual(validation_delay(T+200+delay),0)
+class QualityAudit(unittest.TestCase):
+    def fixture(self):
+        from research.domestic_fast import RULES
+        rows={}
+        for i in range(6):
+            rows[str(i)]={"status":"inventory_ready","data_status":"ready","eligible":True,
+                         "features":{"return_15m":i/100,"relative_observed_volume":6-i,
+                                     "quote_ratio":6-i,"quote_acceleration":6-i,
+                                     "distance_to_high":-i/100,"last_quote_krw":5_000_000},
+                         "signals":{k:False for k in RULES},"alerts":{k:False for k in RULES}}
+        return {"cutoff":300,"rows":rows}
+    def test_rank_only_frozen_features_and_unknown_bounds(self):
+        from research.domestic_quality_audit import audit,rank
+        p=self.fixture()
+        def outcome(a):
+            return {str(h):{"status":"unknown"} if a=="0" else
+                    {"status":"observed","hit_5pct":a=="1","max_upside":.06,
+                     "max_downside":-.02,"modeled_net_close_return":.01} for h in (900,3600,14400)}
+        out={a:outcome(a) for a in p["rows"]}
+        r=audit(p,out)
+        self.assertEqual(r["ranking"]["adaptive_order"],list("012345"))
+        self.assertEqual(r["ranking"]["momentum_order"],list("543210"))
+        self.assertEqual(r["horizons"]["900"]["top_k"]["3"]["adaptive"]["precision_bounds"],[1/3,2/3])
+        self.assertEqual(r["horizons"]["900"]["miss_attribution"]["domestic"]["observed_hit_reasons"],{"rule_not_met":1})
+        self.assertFalse(r["promotion_allowed"])
+        self.assertEqual(r["ranking"],rank(p))
+    def test_missing_data_and_small_tiers_not_ranked(self):
+        from research.domestic_quality_audit import rank,audit
+        p=self.fixture()
+        p["rows"]["0"]["features"]["quote_ratio"]=None
+        p["rows"]["1"]["features"]["last_quote_krw"]=1_000_000_000
+        r=rank(p)
+        self.assertEqual(r["support"],[])
+        self.assertEqual(r["excluded"]["0"],"missing_features")
+        self.assertEqual(r["excluded"]["1"],"insufficient_tier_support")
+        with self.assertRaises(ValueError):audit(p,{})
+    def test_equal_values_get_equal_midrank(self):
+        from research.domestic_quality_audit import percentile
+        self.assertEqual(percentile({"a":2,"b":2,"c":3}),{"a":.25,"b":.25,"c":1.0})
 if __name__=="__main__":unittest.main()

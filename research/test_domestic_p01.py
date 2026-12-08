@@ -109,3 +109,26 @@ class WebSocketParity(unittest.TestCase):
             freeze(state,600,620)
         with self.assertRaises(ValueError):
             compare({}, {"cutoff":900,"capture_status":"collected"},600)
+
+    def test_strict_parity_and_timestamp_chronology(self):
+        ws={"KRW-A":Bar(300,1.64,1.64,1.64,1.64,10,16.4)}
+        rs={"cutoff":600,"capture_status":"collected","calls":2,"halted":None,
+            "records":{"A":{"market":"KRW-A","status":"received","received_at":640,
+                            "raw":[raw("KRW-A",300)]}}}
+        self.assertEqual(compare(ws,rs,600,frozen_at=620)["parity_verdict"],"pass")
+        self.assertEqual(compare(ws,rs,600,frozen_at=641)["parity_verdict"],"partial_or_unverified")
+        rs["records"]["A"]["raw"]=[raw("KRW-A",300,1.65)]
+        result=compare(ws,rs,600,frozen_at=620)
+        self.assertEqual(result["parity_verdict"],"partial_or_unverified")
+        self.assertIn("KRW-A",result["discrepancies"])
+    def test_local_receive_timestamp_kept_separate(self):
+        from research.test_domestic_ws import event,state
+        from research.test_universe_discovery import T
+        s=state()
+        self.assertTrue(s.ingest(event(),T+20))
+        self.assertEqual(s.bars["KRW-NEW"][T][0],(T+10)*1000)
+        self.assertEqual(s.received_at["KRW-NEW"][T],T+20)
+        self.assertTrue(s.ingest(event(),T+25))
+        self.assertEqual(s.received_at["KRW-NEW"][T],T+20)
+        s.begin(T+30)
+        self.assertEqual(s.received_at["KRW-NEW"],{})

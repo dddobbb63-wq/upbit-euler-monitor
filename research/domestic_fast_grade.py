@@ -17,6 +17,7 @@ from surge.shadow_auto_eval import api,artifacts,download,members
 from surge.market import utc
 from research.domestic_fast import predict,RULES,MODE,MAX_LAG,ERRORS
 from research.wallet_reaction import reactions,HORIZONS
+from research.domestic_quality_audit import audit
 from research.universe_research import predict as combined_predict
 from research.universe_research_grade import verify_code
 
@@ -74,7 +75,7 @@ def grade(p,pub,now,combined=None,combined_pub=None,fetch=fetch_pair,sleep=time.
             finally:sleep(.25)
         outcomes[a]=reactions(b,entry)
     return {"entry":entry,"calls":calls,"halted":halt,"metrics":compare(p,outcomes,combined),
-            "outcomes":outcomes,"promotion_allowed":False}
+            "outcomes":outcomes,"quality_audit":audit(p,outcomes),"promotion_allowed":False}
 
 def trusted(r,rid,branch,path):
     return (r["conclusion"]=="success" and r["event"] in ("schedule","workflow_dispatch")
