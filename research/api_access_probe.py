@@ -130,22 +130,29 @@ def summarize(inventory, tickers, now):
     for row in tickers or []:
         p, stamp = row.get("trade_price"), row.get("timestamp")
         name = row.get("market")
-        if not (type(p) in (int,float) and math.isfinite(p) and p>0 and type(stamp) is int and stamp>0):
+        if not isinstance(name,str): name = None
+        stamp_ok = type(stamp) is int and 0<stamp<10**15
+        price_ok = type(p) in (int,float) and 0<p<10**30
+        if not (price_ok and stamp_ok and name):
+            state = "invalid"
             invalid.append(name)
         elif stamp/1000>now:
+            state = "future"
             future.append(name)
         elif now-stamp/1000>MAX_AGE:
+            state = "stale"
             stale.append(name)
         else:
+            state = "fresh"
             valid += 1
-        state = "invalid" if name in invalid else "future" if name in future else "stale" if name in stale else "fresh"
         quote_rows.append({"market":name,"price":p if state!="invalid" else None,
-                           "exchange_update_ms":stamp if type(stamp) is int else None,
+                           "exchange_update_ms":stamp if stamp_ok else None,
                            "trade_timestamp_ms":row.get("trade_timestamp") if type(row.get("trade_timestamp")) is int else None,
-                           "age_seconds":round(now-stamp/1000,3) if type(stamp) is int else None,
+                           "age_seconds":round(now-stamp/1000,3) if stamp_ok else None,
                            "freshness":state})
         if row.get("market")=="KRW-BTC":
-            quotes.append({k:row.get(k) for k in ("market","trade_price","timestamp","trade_timestamp")})
+            quotes.append({"market":name,"trade_price":p if price_ok else None,"timestamp":stamp if stamp_ok else None,
+                           "trade_timestamp":quote_rows[-1]["trade_timestamp_ms"]})
     if not tickers or invalid or future:
         reasons.append("invalid_or_future_ticker_rows")
     if stale:
