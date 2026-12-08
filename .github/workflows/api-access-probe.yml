@@ -5,6 +5,8 @@ on:
     paths:
       - 'research/api_access_probe.py'
       - 'research/test_api_access_probe.py'
+      - 'research/domestic_fast.py'
+      - 'research/test_capture_timing.py'
       - '.github/workflows/api-access-probe.yml'
 permissions:
   contents: read
@@ -21,7 +23,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Run regression tests
-        run: python -m unittest research.test_api_access_probe -v
+        run: python -m unittest research.test_api_access_probe research.test_capture_timing research.test_domestic_fast -v
       - name: Run bounded live public endpoint diagnostic
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         run: python -m research.api_access_probe
