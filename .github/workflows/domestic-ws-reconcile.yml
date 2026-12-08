@@ -1,6 +1,11 @@
 name: WS REST reconciliation research
 on:
   workflow_dispatch:
+    inputs:
+      strict_two_hour:
+        description: 'Opt-in two-hour warmup and strict live parity (up to 150 runner minutes)'
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'research/domestic_ws*.py'
@@ -28,7 +33,7 @@ jobs:
     needs: regression
     if: (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/v10-22-ws-reconcile')
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,7 +42,14 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install websockets==15.0.1
-      - run: python -m research.domestic_ws_service --smoke
+      - name: Short diagnostic (not a strict parity pass)
+        if: ${{ !inputs.strict_two_hour }}
+        timeout-minutes: 9
+        run: python -m research.domestic_ws_service --smoke
+      - name: Strict full-window live diagnostic
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.strict_two_hour }}
+        timeout-minutes: 140
+        run: python -m research.domestic_ws_service --strict-smoke
       - uses: actions/upload-artifact@v4
         if: always()
         with:
