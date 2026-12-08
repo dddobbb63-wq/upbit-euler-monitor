@@ -1,6 +1,11 @@
 name: Official Upbit API access diagnostic
 on:
   workflow_dispatch:
+    inputs:
+      require_all_fresh:
+        description: 'Fail also on older exchange update timestamps (strict quality audit)'
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'research/api_access_probe.py'
@@ -26,7 +31,14 @@ jobs:
         run: python -m unittest research.test_api_access_probe research.test_capture_timing research.test_domestic_fast -v
       - name: Run bounded live public endpoint diagnostic
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
-        run: python -m research.api_access_probe
+        env:
+          REQUIRE_ALL_FRESH: ${{ github.event_name == 'workflow_dispatch' && inputs.require_all_fresh && '1' || '0' }}
+        run: |
+          if [ "$REQUIRE_ALL_FRESH" = 1 ]; then
+            python -m research.api_access_probe
+          else
+            python -m research.api_access_probe --transport-only
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
