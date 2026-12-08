@@ -22,3 +22,6 @@ Each commit contains output/surge_all_scores.json. Selected cases are outcome-se
 - P0 integrate and independently verify #141/#142/#145, reconcile overlapping grade/test changes, retain strict parity and 24–72h burn-in as prerequisites.
 - P1 assess low-liquidity context prospectively with absolute turnover, spread, depth, and execution-cost bounds. P2 evaluate short-history and post-surge reacceleration as independent research cohorts; no bypass of warning, data or chase guards.
 - P3 event-deduplicated full-universe evaluation including unknown outcomes, same-support comparisons, publish-to-entry delay, precision/recall, MFE/MAE and net returns. P4 promotion only after frozen out-of-sample evidence; no production changes in this PR.
+
+## P1 isolated liquidity evidence extension
+Describe all markets by daily median quote turnover bands (<100m, 100m–<500m, >=500m KRW, unknown) and report low-liquidity 4h expansion separately from unverified history. The 100m split and 21 contiguous bars are exploratory diagnostic choices, not optimized entry thresholds. No orderbook spread, depth, execution cost, or predictive return is established by hourly score rows. Existing production filters and ranking remain unchanged; prospective independent outcomes and execution evidence are required. Can be reviewed while P0 live parity and host burn-in remain outstanding.
