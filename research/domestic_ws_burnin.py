@@ -42,7 +42,8 @@ def evidence(p,stream,rest,now):
             if not equal(ws[k],rb[k]) and len(details)<MAX_DETAILS:
                 details.append({"market":m,"bucket":k,"stream":asdict(ws[k]),"rest":asdict(rb[k])})
     body={"mode":"local_ws_burnin_v1","cutoff":t,"observed_at":now,"counts":counts,
-          "stream_epoch":stream["epoch"],"status":"pass" if not reasons else "degraded",
+          "stream_epoch":stream["epoch"],"strict_window_pass":not reasons and strict_window(p,stream),
+          "status":"pass" if not reasons else "degraded",
           "reasons":reasons,"discrepancies":details,"details_truncated":(counts["mismatch_bars"] or 0)>len(details),
           "stream_sha256":digest(stream),"rest_sha256":digest(rest),"promotion_allowed":False}
     return dict(body,sha256=digest(body))
@@ -60,6 +61,22 @@ def record(root,row):
     finally:
         if tmp.exists():tmp.unlink()
 
+def pass_evidence(row,t):
+    """Require explicit strict window proof and coherent counts, not a status label alone."""
+    counts=row.get("counts") or {}
+    keys=("markets","common_bars","matched_bars","mismatch_bars","comparable_markets",
+          "full_window_matched_markets","eligible")
+    if any(type(counts.get(k)) is not int or counts[k]<0 for k in keys):return False
+    epoch=row.get("stream_epoch")
+    return (row.get("strict_window_pass") is True and type(epoch) in (int,float)
+            and epoch<=t-LOOKBACK and counts["markets"]>0 and counts["common_bars"]>0
+            and counts["matched_bars"]==counts["common_bars"] and counts["mismatch_bars"]==0
+            and 0<counts["comparable_markets"]<=counts["markets"]
+            and counts["eligible"]<=counts["full_window_matched_markets"]<=counts["comparable_markets"]
+            and all(isinstance(row.get(k),str) and len(row[k])==64
+                    and all(ch in "0123456789abcdef" for ch in row[k])
+                    for k in ("stream_sha256","rest_sha256")))
+
 def summarize(root,now):
     root=Path(root)
     # Only fully elapsed reconciliation deadlines are required.
@@ -75,7 +92,7 @@ def summarize(root,now):
                 valid=(r["sha256"]==digest(body) and r["mode"]=="local_ws_burnin_v1"
                        and r["cutoff"]==t and t<=r["observed_at"]<=t+MAX_LAG
                        and r["promotion_allowed"] is False)
-                if valid and r["status"]=="pass" and not r["reasons"]:good+=1
+                if valid and r["status"]=="pass" and not r["reasons"] and pass_evidence(r,t):good+=1
                 else:bad+=1
             except FileNotFoundError:missing+=1
             except (OSError,ValueError,KeyError,TypeError):bad+=1
