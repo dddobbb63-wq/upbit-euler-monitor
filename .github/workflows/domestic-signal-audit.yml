@@ -63,7 +63,7 @@ jobs:
           retention-days: 30
   parity:
     needs: regression
-    if: github.ref_name == github.event.repository.default_branch && github.run_attempt == 1 && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.stream_parity))
+    if: github.run_attempt == 1 && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/p0-p4-evidence-hardening-20261207') || (github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.stream_parity))))
     runs-on: ubuntu-latest
     timeout-minutes: 17
     concurrency:
@@ -78,6 +78,18 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install websockets==15.0.1
       - run: python -m research.domestic_ws_parity
+      - name: Require strict parity evidence
+        run: |
+          python - <<'PY'
+          import json
+          with open('ws-parity-output/summary.json') as f:
+              r = json.load(f)
+          print('Strict parity:', r.get('parity_verdict'))
+          for market, diff in r.get('discrepancies', {}).items():
+              print('PARITY_DISCREPANCY', market, json.dumps(diff, allow_nan=False))
+          if r.get('parity_verdict') != 'pass':
+              raise SystemExit(1)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
