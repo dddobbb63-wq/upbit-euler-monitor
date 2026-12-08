@@ -5,7 +5,7 @@ from pathlib import Path
 from dataclasses import asdict
 from surge.cross_venue import STEP, normalize
 from surge.integrated_shadow import digest
-from research.domestic_ws_reconcile import parse_stream,equal,LOOKBACK
+from research.domestic_ws_reconcile import parse_stream,equal,LOOKBACK,strict_window
 from research.domestic_fast import MAX_LAG
 
 SLOT=1800
@@ -31,6 +31,7 @@ def evidence(p,stream,rest,now):
     if not counts["common_bars"]:reasons.append("no_overlap")
     if any(r["mismatch_bars"] or r["rest_only_bars"] or r["ws_only_bars"] for r in rows.values()):
         reasons.append("bar_discrepancy")
+    if not reasons and not strict_window(p,stream):reasons.append("strict_window_unverified")
     details=[]
     for a,r in sorted(rows.items()):
         if not r["mismatch_bars"]:continue
