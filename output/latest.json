@@ -1,11 +1,11 @@
 {
   "mode": "live_api",
-  "as_of_utc": "2026-12-08T00:00:37.659358+00:00",
-  "as_of_kst": "2026-12-08T09:00:37.659358+09:00",
+  "as_of_utc": "2026-12-08T01:18:36.749416+00:00",
+  "as_of_kst": "2026-12-08T10:18:36.749416+09:00",
   "market_count": 305,
   "scored_count": 287,
   "h1_count": 217,
-  "m15_count": 53,
+  "m15_count": 54,
   "ticker_count": 305,
   "orderbook_count": 305,
   "exclusions": {
@@ -51,18 +51,18 @@
     "daily_close": 1021.0,
     "last_day_utc": "2026-12-07T00:00:00",
     "h1": {
-      "return_pct": 1.29,
-      "value_ratio": 0.366,
+      "return_pct": -2.25,
+      "value_ratio": 4.551,
       "close_above_prior_high": false,
-      "distance_from_prior_low_pct": 2.82,
-      "last_completed_utc": "2026-12-07T23:00:00"
+      "distance_from_prior_low_pct": 0.5,
+      "last_completed_utc": "2026-12-08T00:00:00"
     },
     "m15": null,
-    "price": 1022.0,
-    "ticker_timestamp_ms": 1796688036127,
-    "day_change_pct": 0.1,
-    "orderbook_timestamp_ms": 1796688032234,
-    "book_bid_ask_ratio": 2.738,
+    "price": 988.0,
+    "ticker_timestamp_ms": 1796692710451,
+    "day_change_pct": -3.23,
+    "orderbook_timestamp_ms": 1796692711834,
+    "book_bid_ask_ratio": 2.821,
     "trade_strength": null,
     "phase": "reference"
   },
@@ -88,24 +88,24 @@
     "daily_close": 64209000.0,
     "last_day_utc": "2026-12-07T00:00:00",
     "h1": {
-      "return_pct": -0.64,
-      "value_ratio": 0.637,
+      "return_pct": -0.99,
+      "value_ratio": 0.932,
       "close_above_prior_high": false,
-      "distance_from_prior_low_pct": 2.84,
-      "last_completed_utc": "2026-12-07T23:00:00"
+      "distance_from_prior_low_pct": 1.82,
+      "last_completed_utc": "2026-12-08T00:00:00"
     },
     "m15": {
-      "return_pct": -0.5,
-      "value_ratio": 0.801,
+      "return_pct": 0.0,
+      "value_ratio": 0.621,
       "close_above_prior_high": false,
-      "distance_from_prior_low_pct": 2.84,
-      "last_completed_utc": "2026-12-07T23:45:00"
+      "distance_from_prior_low_pct": 1.83,
+      "last_completed_utc": "2026-12-08T01:00:00"
     },
-    "price": 64309000.0,
-    "ticker_timestamp_ms": 1796688036857,
-    "day_change_pct": 0.16,
-    "orderbook_timestamp_ms": 1796688039272,
-    "book_bid_ask_ratio": 1.51,
+    "price": 63601000.0,
+    "ticker_timestamp_ms": 1796692716307,
+    "day_change_pct": -0.95,
+    "orderbook_timestamp_ms": 1796692718182,
+    "book_bid_ask_ratio": 0.278,
     "trade_strength": null,
     "phase": "other"
   },
@@ -132,24 +132,24 @@
       "daily_close": 9.72,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.31,
-        "value_ratio": 0.337,
+        "return_pct": -0.51,
+        "value_ratio": 2.625,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.1,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 1.58,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 9.72,
-      "ticker_timestamp_ms": 1796687913302,
-      "day_change_pct": -1.72,
-      "orderbook_timestamp_ms": 1796688026704,
-      "book_bid_ask_ratio": 2.329,
+      "price": 9.7,
+      "ticker_timestamp_ms": 1796692701402,
+      "day_change_pct": -0.21,
+      "orderbook_timestamp_ms": 1796692710504,
+      "book_bid_ask_ratio": 0.609,
       "trade_strength": {
-        "sample_count": 8,
+        "sample_count": 76,
         "first_ms": 1796688135975,
-        "last_ms": 1796688135975,
-        "buy_value_share_pct": 0.0,
-        "buy_sell_value_ratio": 0.0
+        "last_ms": 1796692701177,
+        "buy_value_share_pct": 38.76,
+        "buy_sell_value_ratio": 0.633
       },
       "phase": "other"
     },
@@ -175,24 +175,24 @@
       "daily_close": 1.5,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 0.67,
-        "value_ratio": 0.32,
+        "return_pct": -1.33,
+        "value_ratio": 0.615,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 4.17,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 2.78,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
       "price": 1.49,
-      "ticker_timestamp_ms": 1796688037167,
+      "ticker_timestamp_ms": 1796692574083,
       "day_change_pct": -0.67,
-      "orderbook_timestamp_ms": 1796688039250,
-      "book_bid_ask_ratio": 1.356,
+      "orderbook_timestamp_ms": 1796692680330,
+      "book_bid_ask_ratio": 1.716,
       "trade_strength": {
-        "sample_count": 14,
+        "sample_count": 89,
         "first_ms": 1796688001232,
-        "last_ms": 1796688036960,
-        "buy_value_share_pct": 0.0,
-        "buy_sell_value_ratio": 0.0
+        "last_ms": 1796692865002,
+        "buy_value_share_pct": 5.08,
+        "buy_sell_value_ratio": 0.054
       },
       "phase": "other"
     },
@@ -218,24 +218,24 @@
       "daily_close": 1736.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -1.08,
-        "value_ratio": 0.348,
+        "return_pct": 0.29,
+        "value_ratio": 0.641,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 8.5,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 8.81,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 1736.0,
-      "ticker_timestamp_ms": 1796688020757,
-      "day_change_pct": 3.03,
-      "orderbook_timestamp_ms": 1796688041070,
-      "book_bid_ask_ratio": 1.636,
+      "price": 1741.0,
+      "ticker_timestamp_ms": 1796692624555,
+      "day_change_pct": 0.29,
+      "orderbook_timestamp_ms": 1796692717560,
+      "book_bid_ask_ratio": 2.017,
       "trade_strength": {
-        "sample_count": 6,
+        "sample_count": 66,
         "first_ms": 1796688111959,
-        "last_ms": 1796688223957,
-        "buy_value_share_pct": 63.24,
-        "buy_sell_value_ratio": 1.72
+        "last_ms": 1796692897062,
+        "buy_value_share_pct": 39.16,
+        "buy_sell_value_ratio": 0.644
       },
       "phase": "other"
     },
@@ -261,24 +261,24 @@
       "daily_close": 17.7,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.56,
-        "value_ratio": 0.28,
+        "return_pct": -1.69,
+        "value_ratio": 0.733,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 3.51,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 1.75,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 17.7,
-      "ticker_timestamp_ms": 1796688020722,
-      "day_change_pct": 1.14,
-      "orderbook_timestamp_ms": 1796688035142,
-      "book_bid_ask_ratio": 0.18,
+      "price": 17.4,
+      "ticker_timestamp_ms": 1796692714575,
+      "day_change_pct": -1.69,
+      "orderbook_timestamp_ms": 1796692708942,
+      "book_bid_ask_ratio": 0.208,
       "trade_strength": {
-        "sample_count": 6,
+        "sample_count": 177,
         "first_ms": 1796688228531,
-        "last_ms": 1796688258720,
-        "buy_value_share_pct": 14.65,
-        "buy_sell_value_ratio": 0.172
+        "last_ms": 1796692663728,
+        "buy_value_share_pct": 37.83,
+        "buy_sell_value_ratio": 0.609
       },
       "phase": "other"
     },
@@ -305,23 +305,23 @@
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
         "return_pct": 0.0,
-        "value_ratio": 0.663,
+        "value_ratio": 0.468,
         "close_above_prior_high": false,
         "distance_from_prior_low_pct": 1.2,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
       "price": 101.0,
-      "ticker_timestamp_ms": 1796687997972,
-      "day_change_pct": -3.81,
-      "orderbook_timestamp_ms": 1796688038865,
-      "book_bid_ask_ratio": 0.314,
+      "ticker_timestamp_ms": 1796692692600,
+      "day_change_pct": 0,
+      "orderbook_timestamp_ms": 1796692484895,
+      "book_bid_ask_ratio": 0.321,
       "trade_strength": {
-        "sample_count": 5,
+        "sample_count": 15,
         "first_ms": 1796688061332,
-        "last_ms": 1796688263894,
-        "buy_value_share_pct": 93.59,
-        "buy_sell_value_ratio": 14.593
+        "last_ms": 1796691359363,
+        "buy_value_share_pct": 90.69,
+        "buy_sell_value_ratio": 9.742
       },
       "phase": "other"
     },
@@ -347,30 +347,30 @@
       "daily_close": 799.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 0.13,
-        "value_ratio": 0.382,
+        "return_pct": -0.25,
+        "value_ratio": 1.035,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.96,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 2.71,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": {
-        "return_pct": -0.25,
-        "value_ratio": 0.817,
+        "return_pct": -0.13,
+        "value_ratio": 1.438,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.96,
-        "last_completed_utc": "2026-12-07T23:45:00"
+        "distance_from_prior_low_pct": 2.58,
+        "last_completed_utc": "2026-12-08T01:00:00"
       },
       "price": 798.0,
-      "ticker_timestamp_ms": 1796688031158,
+      "ticker_timestamp_ms": 1796692715264,
       "day_change_pct": -0.13,
-      "orderbook_timestamp_ms": 1796688041365,
-      "book_bid_ask_ratio": 1.005,
+      "orderbook_timestamp_ms": 1796692716495,
+      "book_bid_ask_ratio": 1.261,
       "trade_strength": {
-        "sample_count": 16,
-        "first_ms": 1796688001460,
-        "last_ms": 1796688262641,
-        "buy_value_share_pct": 86.22,
-        "buy_sell_value_ratio": 6.259
+        "sample_count": 200,
+        "first_ms": 1796691322677,
+        "last_ms": 1796692934378,
+        "buy_value_share_pct": 66.89,
+        "buy_sell_value_ratio": 2.02
       },
       "phase": "other"
     },
@@ -397,17 +397,17 @@
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": null,
       "m15": null,
-      "price": 61.9,
-      "ticker_timestamp_ms": 1796687932354,
-      "day_change_pct": -3.43,
-      "orderbook_timestamp_ms": 1796688041622,
-      "book_bid_ask_ratio": 0.565,
+      "price": 61.1,
+      "ticker_timestamp_ms": 1796692687066,
+      "day_change_pct": -1.29,
+      "orderbook_timestamp_ms": 1796692709122,
+      "book_bid_ask_ratio": 0.847,
       "trade_strength": {
-        "sample_count": 200,
-        "first_ms": 1796646809092,
-        "last_ms": 1796686890668,
-        "buy_value_share_pct": 49.63,
-        "buy_sell_value_ratio": 0.985
+        "sample_count": 64,
+        "first_ms": 1796688981533,
+        "last_ms": 1796692899753,
+        "buy_value_share_pct": 20.41,
+        "buy_sell_value_ratio": 0.256
       },
       "phase": "other"
     },
@@ -433,30 +433,30 @@
       "daily_close": 176.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.56,
-        "value_ratio": 0.627,
+        "return_pct": -1.14,
+        "value_ratio": 1.437,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 1.73,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 0.58,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": {
         "return_pct": 0.0,
-        "value_ratio": 0.361,
+        "value_ratio": 1.077,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 1.73,
-        "last_completed_utc": "2026-12-07T23:45:00"
+        "distance_from_prior_low_pct": 0.58,
+        "last_completed_utc": "2026-12-08T01:00:00"
       },
-      "price": 175.0,
-      "ticker_timestamp_ms": 1796688033618,
-      "day_change_pct": -0.57,
-      "orderbook_timestamp_ms": 1796688037242,
-      "book_bid_ask_ratio": 2.417,
+      "price": 173.0,
+      "ticker_timestamp_ms": 1796692672364,
+      "day_change_pct": -1.7,
+      "orderbook_timestamp_ms": 1796692714942,
+      "book_bid_ask_ratio": 2.133,
       "trade_strength": {
-        "sample_count": 57,
-        "first_ms": 1796688008358,
-        "last_ms": 1796688071605,
-        "buy_value_share_pct": 0.05,
-        "buy_sell_value_ratio": 0.0
+        "sample_count": 200,
+        "first_ms": 1796690524472,
+        "last_ms": 1796692942655,
+        "buy_value_share_pct": 18.16,
+        "buy_sell_value_ratio": 0.222
       },
       "phase": "other"
     },
@@ -468,7 +468,7 @@
         "caution": {
           "PRICE_FLUCTUATIONS": false,
           "TRADING_VOLUME_SOARING": false,
-          "DEPOSIT_AMOUNT_SOARING": true,
+          "DEPOSIT_AMOUNT_SOARING": false,
           "GLOBAL_PRICE_DIFFERENCES": false,
           "CONCENTRATION_OF_SMALL_ACCOUNTS": false
         }
@@ -482,24 +482,24 @@
       "daily_close": 3812.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.91,
-        "value_ratio": 1.861,
+        "return_pct": -0.79,
+        "value_ratio": 0.482,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 0.58,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": -0.21,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 3810.0,
-      "ticker_timestamp_ms": 1796688001765,
-      "day_change_pct": -0.05,
-      "orderbook_timestamp_ms": 1796688039072,
-      "book_bid_ask_ratio": 0.74,
+      "price": 3806.0,
+      "ticker_timestamp_ms": 1796692654017,
+      "day_change_pct": -0.16,
+      "orderbook_timestamp_ms": 1796692716382,
+      "book_bid_ask_ratio": 1.045,
       "trade_strength": {
-        "sample_count": 15,
-        "first_ms": 1796688000214,
-        "last_ms": 1796688215614,
-        "buy_value_share_pct": 17.24,
-        "buy_sell_value_ratio": 0.208
+        "sample_count": 200,
+        "first_ms": 1796690427349,
+        "last_ms": 1796692898446,
+        "buy_value_share_pct": 63.44,
+        "buy_sell_value_ratio": 1.735
       },
       "phase": "other"
     },
@@ -525,24 +525,24 @@
       "daily_close": 278.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 1.46,
-        "value_ratio": 3.137,
+        "return_pct": -1.8,
+        "value_ratio": 1.169,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 4.51,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 2.63,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 278.0,
-      "ticker_timestamp_ms": 1796688002456,
-      "day_change_pct": 0,
-      "orderbook_timestamp_ms": 1796688037715,
-      "book_bid_ask_ratio": 0.95,
+      "price": 277.0,
+      "ticker_timestamp_ms": 1796692527384,
+      "day_change_pct": -0.36,
+      "orderbook_timestamp_ms": 1796692718115,
+      "book_bid_ask_ratio": 0.58,
       "trade_strength": {
-        "sample_count": 8,
+        "sample_count": 93,
         "first_ms": 1796688002240,
-        "last_ms": 1796688258599,
-        "buy_value_share_pct": 13.95,
-        "buy_sell_value_ratio": 0.162
+        "last_ms": 1796692938319,
+        "buy_value_share_pct": 51.23,
+        "buy_sell_value_ratio": 1.051
       },
       "phase": "other"
     },
@@ -568,30 +568,30 @@
       "daily_close": 306.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.33,
-        "value_ratio": 0.631,
+        "return_pct": -0.98,
+        "value_ratio": 1.689,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 0.66,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": -0.33,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": {
-        "return_pct": -0.33,
-        "value_ratio": 0.769,
+        "return_pct": 0.0,
+        "value_ratio": 1.789,
         "close_above_prior_high": false,
         "distance_from_prior_low_pct": 0.66,
-        "last_completed_utc": "2026-12-07T23:45:00"
+        "last_completed_utc": "2026-12-08T01:00:00"
       },
-      "price": 306.0,
-      "ticker_timestamp_ms": 1796688022541,
-      "day_change_pct": 0,
-      "orderbook_timestamp_ms": 1796688040733,
-      "book_bid_ask_ratio": 0.977,
+      "price": 302.0,
+      "ticker_timestamp_ms": 1796692708409,
+      "day_change_pct": -1.31,
+      "orderbook_timestamp_ms": 1796692718533,
+      "book_bid_ask_ratio": 0.942,
       "trade_strength": {
-        "sample_count": 29,
-        "first_ms": 1796688000517,
-        "last_ms": 1796688271489,
-        "buy_value_share_pct": 10.6,
-        "buy_sell_value_ratio": 0.119
+        "sample_count": 200,
+        "first_ms": 1796691114742,
+        "last_ms": 1796692941361,
+        "buy_value_share_pct": 32.52,
+        "buy_sell_value_ratio": 0.482
       },
       "phase": "other"
     },
@@ -617,30 +617,30 @@
       "daily_close": 144.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 0.0,
-        "value_ratio": 0.333,
+        "return_pct": -1.39,
+        "value_ratio": 0.904,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.86,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 1.43,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": {
-        "return_pct": -0.69,
-        "value_ratio": 0.086,
+        "return_pct": 0.0,
+        "value_ratio": 1.139,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.86,
-        "last_completed_utc": "2026-12-07T23:45:00"
+        "distance_from_prior_low_pct": 1.43,
+        "last_completed_utc": "2026-12-08T01:00:00"
       },
-      "price": 144.0,
-      "ticker_timestamp_ms": 1796687999303,
-      "day_change_pct": -4.64,
-      "orderbook_timestamp_ms": 1796688037343,
-      "book_bid_ask_ratio": 0.967,
+      "price": 142.0,
+      "ticker_timestamp_ms": 1796692690820,
+      "day_change_pct": -1.39,
+      "orderbook_timestamp_ms": 1796692716242,
+      "book_bid_ask_ratio": 1.05,
       "trade_strength": {
-        "sample_count": 1,
+        "sample_count": 99,
         "first_ms": 1796688081765,
-        "last_ms": 1796688081765,
-        "buy_value_share_pct": 0.0,
-        "buy_sell_value_ratio": 0.0
+        "last_ms": 1796692922758,
+        "buy_value_share_pct": 1.92,
+        "buy_sell_value_ratio": 0.02
       },
       "phase": "other"
     },
@@ -666,24 +666,24 @@
       "daily_close": 52.3,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.38,
-        "value_ratio": 0.005,
+        "return_pct": -1.34,
+        "value_ratio": 0.982,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 0.38,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": -0.96,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 52.3,
-      "ticker_timestamp_ms": 1796687864899,
-      "day_change_pct": -4.39,
-      "orderbook_timestamp_ms": 1796688040323,
-      "book_bid_ask_ratio": 2.163,
+      "price": 52.0,
+      "ticker_timestamp_ms": 1796692609703,
+      "day_change_pct": -0.57,
+      "orderbook_timestamp_ms": 1796692710523,
+      "book_bid_ask_ratio": 1.191,
       "trade_strength": {
-        "sample_count": 3,
+        "sample_count": 46,
         "first_ms": 1796688235911,
-        "last_ms": 1796688235995,
-        "buy_value_share_pct": 91.59,
-        "buy_sell_value_ratio": 10.884
+        "last_ms": 1796692609539,
+        "buy_value_share_pct": 65.82,
+        "buy_sell_value_ratio": 1.926
       },
       "phase": "other"
     },
@@ -709,30 +709,30 @@
       "daily_close": 1956000.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.61,
-        "value_ratio": 0.542,
+        "return_pct": -0.72,
+        "value_ratio": 1.168,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 1.35,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 0.62,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": {
-        "return_pct": -0.56,
-        "value_ratio": 0.764,
+        "return_pct": 0.1,
+        "value_ratio": 0.903,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 1.35,
-        "last_completed_utc": "2026-12-07T23:45:00"
+        "distance_from_prior_low_pct": 0.73,
+        "last_completed_utc": "2026-12-08T01:00:00"
       },
-      "price": 1952000.0,
-      "ticker_timestamp_ms": 1796688035052,
-      "day_change_pct": -0.2,
-      "orderbook_timestamp_ms": 1796688039235,
-      "book_bid_ask_ratio": 5.053,
+      "price": 1946000.0,
+      "ticker_timestamp_ms": 1796692714576,
+      "day_change_pct": -0.51,
+      "orderbook_timestamp_ms": 1796692718154,
+      "book_bid_ask_ratio": 2.746,
       "trade_strength": {
         "sample_count": 200,
-        "first_ms": 1796688180470,
-        "last_ms": 1796688274347,
-        "buy_value_share_pct": 84.52,
-        "buy_sell_value_ratio": 5.46
+        "first_ms": 1796692740566,
+        "last_ms": 1796692952320,
+        "buy_value_share_pct": 33.95,
+        "buy_sell_value_ratio": 0.514
       },
       "phase": "other"
     },
@@ -758,24 +758,24 @@
       "daily_close": 27.6,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 0.0,
-        "value_ratio": 0.011,
+        "return_pct": -1.81,
+        "value_ratio": 0.187,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.99,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 1.12,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 27.6,
-      "ticker_timestamp_ms": 1796687894298,
-      "day_change_pct": 0.36,
-      "orderbook_timestamp_ms": 1796688039650,
-      "book_bid_ask_ratio": 0.463,
+      "price": 27.3,
+      "ticker_timestamp_ms": 1796692583124,
+      "day_change_pct": -1.09,
+      "orderbook_timestamp_ms": 1796692668570,
+      "book_bid_ask_ratio": 0.486,
       "trade_strength": {
-        "sample_count": 200,
-        "first_ms": 1796653450501,
-        "last_ms": 1796685390725,
-        "buy_value_share_pct": 91.14,
-        "buy_sell_value_ratio": 10.281
+        "sample_count": 8,
+        "first_ms": 1796688307526,
+        "last_ms": 1796692763567,
+        "buy_value_share_pct": 27.62,
+        "buy_sell_value_ratio": 0.382
       },
       "phase": "other"
     }
@@ -784,8 +784,8 @@
   "daily_watch": [],
   "already_moved_top10": [
     {
-      "market": "KRW-PONS",
-      "name": "폰즈",
+      "market": "KRW-CP",
+      "name": "클러스터프로토콜",
       "market_event": {
         "warning": false,
         "caution": {
@@ -797,32 +797,229 @@
         }
       },
       "market_warning": null,
-      "daily_score": 28.46,
-      "r30_pct": -37.66,
-      "r7_pct": -8.59,
-      "r3_pct": 34.23,
-      "daily_value_ratio": 0.479,
-      "daily_close": 149.0,
+      "daily_score": 25.23,
+      "r30_pct": -47.79,
+      "r7_pct": -27.6,
+      "r3_pct": -3.04,
+      "daily_value_ratio": 0.234,
+      "daily_close": 5.43,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.67,
-        "value_ratio": 0.715,
+        "return_pct": 21.55,
+        "value_ratio": 273.727,
+        "close_above_prior_high": true,
+        "distance_from_prior_low_pct": 28.91,
+        "last_completed_utc": "2026-12-08T00:00:00"
+      },
+      "m15": null,
+      "price": 6.39,
+      "ticker_timestamp_ms": 1796692715586,
+      "day_change_pct": 17.68,
+      "orderbook_timestamp_ms": 1796692718154,
+      "book_bid_ask_ratio": 1.282,
+      "trade_strength": null,
+      "phase": "already_moved"
+    },
+    {
+      "market": "KRW-ZETA",
+      "name": "제타체인",
+      "market_event": {
+        "warning": false,
+        "caution": {
+          "PRICE_FLUCTUATIONS": false,
+          "TRADING_VOLUME_SOARING": true,
+          "DEPOSIT_AMOUNT_SOARING": false,
+          "GLOBAL_PRICE_DIFFERENCES": false,
+          "CONCENTRATION_OF_SMALL_ACCOUNTS": false
+        }
+      },
+      "market_warning": null,
+      "daily_score": 15.55,
+      "r30_pct": 12.98,
+      "r7_pct": 45.43,
+      "r3_pct": 83.83,
+      "daily_value_ratio": 23.291,
+      "daily_close": 55.7,
+      "last_day_utc": "2026-12-07T00:00:00",
+      "h1": {
+        "return_pct": -3.23,
+        "value_ratio": 1.274,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 17.32,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 21.4,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": {
-        "return_pct": 0.0,
-        "value_ratio": 0.434,
+        "return_pct": 11.32,
+        "value_ratio": 5.136,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 17.32,
-        "last_completed_utc": "2026-12-07T23:45:00"
+        "distance_from_prior_low_pct": 35.14,
+        "last_completed_utc": "2026-12-08T01:00:00"
       },
-      "price": 149.0,
-      "ticker_timestamp_ms": 1796687987947,
-      "day_change_pct": 16.41,
-      "orderbook_timestamp_ms": 1796688040833,
-      "book_bid_ask_ratio": 0.849,
+      "price": 62.3,
+      "ticker_timestamp_ms": 1796692716310,
+      "day_change_pct": 11.85,
+      "orderbook_timestamp_ms": 1796692719701,
+      "book_bid_ask_ratio": 1.375,
+      "trade_strength": null,
+      "phase": "already_moved"
+    },
+    {
+      "market": "KRW-UP2",
+      "name": "슈퍼폼",
+      "market_event": {
+        "warning": false,
+        "caution": {
+          "PRICE_FLUCTUATIONS": false,
+          "TRADING_VOLUME_SOARING": false,
+          "DEPOSIT_AMOUNT_SOARING": false,
+          "GLOBAL_PRICE_DIFFERENCES": false,
+          "CONCENTRATION_OF_SMALL_ACCOUNTS": false
+        }
+      },
+      "market_warning": null,
+      "daily_score": 24.26,
+      "r30_pct": -53.43,
+      "r7_pct": -14.73,
+      "r3_pct": 7.43,
+      "daily_value_ratio": 0.282,
+      "daily_close": 43.4,
+      "last_day_utc": "2026-12-07T00:00:00",
+      "h1": {
+        "return_pct": 6.45,
+        "value_ratio": 31.7,
+        "close_above_prior_high": true,
+        "distance_from_prior_low_pct": 15.5,
+        "last_completed_utc": "2026-12-08T00:00:00"
+      },
+      "m15": null,
+      "price": 45.8,
+      "ticker_timestamp_ms": 1796692716310,
+      "day_change_pct": 5.53,
+      "orderbook_timestamp_ms": 1796692719822,
+      "book_bid_ask_ratio": 1.032,
+      "trade_strength": null,
+      "phase": "already_moved"
+    },
+    {
+      "market": "KRW-DOS",
+      "name": "댑오에스",
+      "market_event": {
+        "warning": false,
+        "caution": {
+          "PRICE_FLUCTUATIONS": false,
+          "TRADING_VOLUME_SOARING": false,
+          "DEPOSIT_AMOUNT_SOARING": false,
+          "GLOBAL_PRICE_DIFFERENCES": false,
+          "CONCENTRATION_OF_SMALL_ACCOUNTS": false
+        }
+      },
+      "market_warning": null,
+      "daily_score": 14.48,
+      "r30_pct": -74.93,
+      "r7_pct": -28.88,
+      "r3_pct": 6.3,
+      "daily_value_ratio": 0.393,
+      "daily_close": 69.2,
+      "last_day_utc": "2026-12-07T00:00:00",
+      "h1": {
+        "return_pct": 6.36,
+        "value_ratio": 52.894,
+        "close_above_prior_high": true,
+        "distance_from_prior_low_pct": 11.52,
+        "last_completed_utc": "2026-12-08T00:00:00"
+      },
+      "m15": {
+        "return_pct": -0.95,
+        "value_ratio": 30.172,
+        "close_above_prior_high": false,
+        "distance_from_prior_low_pct": 10.45,
+        "last_completed_utc": "2026-12-08T01:00:00"
+      },
+      "price": 72.3,
+      "ticker_timestamp_ms": 1796692714919,
+      "day_change_pct": 4.48,
+      "orderbook_timestamp_ms": 1796692717842,
+      "book_bid_ask_ratio": 1.215,
+      "trade_strength": null,
+      "phase": "already_moved"
+    },
+    {
+      "market": "KRW-BLEND",
+      "name": "플루언트",
+      "market_event": {
+        "warning": false,
+        "caution": {
+          "PRICE_FLUCTUATIONS": false,
+          "TRADING_VOLUME_SOARING": false,
+          "DEPOSIT_AMOUNT_SOARING": false,
+          "GLOBAL_PRICE_DIFFERENCES": false,
+          "CONCENTRATION_OF_SMALL_ACCOUNTS": false
+        }
+      },
+      "market_warning": null,
+      "daily_score": 31.67,
+      "r30_pct": -33.06,
+      "r7_pct": -21.59,
+      "r3_pct": 2.49,
+      "daily_value_ratio": 0.129,
+      "daily_close": 49.4,
+      "last_day_utc": "2026-12-07T00:00:00",
+      "h1": {
+        "return_pct": 5.26,
+        "value_ratio": 3.133,
+        "close_above_prior_high": false,
+        "distance_from_prior_low_pct": 12.31,
+        "last_completed_utc": "2026-12-08T00:00:00"
+      },
+      "m15": null,
+      "price": 51.1,
+      "ticker_timestamp_ms": 1796692704254,
+      "day_change_pct": 3.44,
+      "orderbook_timestamp_ms": 1796692717204,
+      "book_bid_ask_ratio": 1.456,
+      "trade_strength": null,
+      "phase": "already_moved"
+    },
+    {
+      "market": "KRW-FF",
+      "name": "팔콘파이낸스",
+      "market_event": {
+        "warning": false,
+        "caution": {
+          "PRICE_FLUCTUATIONS": false,
+          "TRADING_VOLUME_SOARING": true,
+          "DEPOSIT_AMOUNT_SOARING": true,
+          "GLOBAL_PRICE_DIFFERENCES": false,
+          "CONCENTRATION_OF_SMALL_ACCOUNTS": false
+        }
+      },
+      "market_warning": null,
+      "daily_score": 19.67,
+      "r30_pct": -43.1,
+      "r7_pct": -45.45,
+      "r3_pct": -43.1,
+      "daily_value_ratio": 18.914,
+      "daily_close": 66.0,
+      "last_day_utc": "2026-12-07T00:00:00",
+      "h1": {
+        "return_pct": 11.82,
+        "value_ratio": 11.173,
+        "close_above_prior_high": false,
+        "distance_from_prior_low_pct": 12.5,
+        "last_completed_utc": "2026-12-08T00:00:00"
+      },
+      "m15": {
+        "return_pct": -4.34,
+        "value_ratio": 3.299,
+        "close_above_prior_high": false,
+        "distance_from_prior_low_pct": 9.63,
+        "last_completed_utc": "2026-12-08T01:00:00"
+      },
+      "price": 67.9,
+      "ticker_timestamp_ms": 1796692715586,
+      "day_change_pct": 2.88,
+      "orderbook_timestamp_ms": 1796692718201,
+      "book_bid_ask_ratio": 0.668,
       "trade_strength": null,
       "phase": "already_moved"
     }
@@ -850,24 +1047,24 @@
       "daily_close": 17.7,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.56,
-        "value_ratio": 0.28,
+        "return_pct": -1.69,
+        "value_ratio": 0.733,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 3.51,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 1.75,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 17.7,
-      "ticker_timestamp_ms": 1796688020722,
-      "day_change_pct": 1.14,
-      "orderbook_timestamp_ms": 1796688035142,
-      "book_bid_ask_ratio": 0.18,
+      "price": 17.4,
+      "ticker_timestamp_ms": 1796692714575,
+      "day_change_pct": -1.69,
+      "orderbook_timestamp_ms": 1796692708942,
+      "book_bid_ask_ratio": 0.208,
       "trade_strength": {
-        "sample_count": 6,
+        "sample_count": 177,
         "first_ms": 1796688228531,
-        "last_ms": 1796688258720,
-        "buy_value_share_pct": 14.65,
-        "buy_sell_value_ratio": 0.172
+        "last_ms": 1796692663728,
+        "buy_value_share_pct": 37.83,
+        "buy_sell_value_ratio": 0.609
       },
       "phase": "other"
     },
@@ -879,7 +1076,7 @@
         "caution": {
           "PRICE_FLUCTUATIONS": false,
           "TRADING_VOLUME_SOARING": false,
-          "DEPOSIT_AMOUNT_SOARING": true,
+          "DEPOSIT_AMOUNT_SOARING": false,
           "GLOBAL_PRICE_DIFFERENCES": false,
           "CONCENTRATION_OF_SMALL_ACCOUNTS": false
         }
@@ -893,24 +1090,24 @@
       "daily_close": 3812.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.91,
-        "value_ratio": 1.861,
+        "return_pct": -0.79,
+        "value_ratio": 0.482,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 0.58,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": -0.21,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 3810.0,
-      "ticker_timestamp_ms": 1796688001765,
-      "day_change_pct": -0.05,
-      "orderbook_timestamp_ms": 1796688039072,
-      "book_bid_ask_ratio": 0.74,
+      "price": 3806.0,
+      "ticker_timestamp_ms": 1796692654017,
+      "day_change_pct": -0.16,
+      "orderbook_timestamp_ms": 1796692716382,
+      "book_bid_ask_ratio": 1.045,
       "trade_strength": {
-        "sample_count": 15,
-        "first_ms": 1796688000214,
-        "last_ms": 1796688215614,
-        "buy_value_share_pct": 17.24,
-        "buy_sell_value_ratio": 0.208
+        "sample_count": 200,
+        "first_ms": 1796690427349,
+        "last_ms": 1796692898446,
+        "buy_value_share_pct": 63.44,
+        "buy_sell_value_ratio": 1.735
       },
       "phase": "other"
     },
@@ -936,30 +1133,30 @@
       "daily_close": 306.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.33,
-        "value_ratio": 0.631,
+        "return_pct": -0.98,
+        "value_ratio": 1.689,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 0.66,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": -0.33,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": {
-        "return_pct": -0.33,
-        "value_ratio": 0.769,
+        "return_pct": 0.0,
+        "value_ratio": 1.789,
         "close_above_prior_high": false,
         "distance_from_prior_low_pct": 0.66,
-        "last_completed_utc": "2026-12-07T23:45:00"
+        "last_completed_utc": "2026-12-08T01:00:00"
       },
-      "price": 306.0,
-      "ticker_timestamp_ms": 1796688022541,
-      "day_change_pct": 0,
-      "orderbook_timestamp_ms": 1796688040733,
-      "book_bid_ask_ratio": 0.977,
+      "price": 302.0,
+      "ticker_timestamp_ms": 1796692708409,
+      "day_change_pct": -1.31,
+      "orderbook_timestamp_ms": 1796692718533,
+      "book_bid_ask_ratio": 0.942,
       "trade_strength": {
-        "sample_count": 29,
-        "first_ms": 1796688000517,
-        "last_ms": 1796688271489,
-        "buy_value_share_pct": 10.6,
-        "buy_sell_value_ratio": 0.119
+        "sample_count": 200,
+        "first_ms": 1796691114742,
+        "last_ms": 1796692941361,
+        "buy_value_share_pct": 32.52,
+        "buy_sell_value_ratio": 0.482
       },
       "phase": "other"
     },
@@ -986,17 +1183,17 @@
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": null,
       "m15": null,
-      "price": 11.9,
-      "ticker_timestamp_ms": 1796687956337,
-      "day_change_pct": -4.03,
-      "orderbook_timestamp_ms": 1796688040872,
-      "book_bid_ask_ratio": 1.668,
+      "price": 11.8,
+      "ticker_timestamp_ms": 1796692543425,
+      "day_change_pct": -0.84,
+      "orderbook_timestamp_ms": 1796692717882,
+      "book_bid_ask_ratio": 1.513,
       "trade_strength": {
-        "sample_count": 200,
-        "first_ms": 1796643631952,
-        "last_ms": 1796687669343,
-        "buy_value_share_pct": 35.41,
-        "buy_sell_value_ratio": 0.548
+        "sample_count": 55,
+        "first_ms": 1796688292438,
+        "last_ms": 1796692223531,
+        "buy_value_share_pct": 35.63,
+        "buy_sell_value_ratio": 0.554
       },
       "phase": "other"
     },
@@ -1023,11 +1220,11 @@
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": null,
       "m15": null,
-      "price": 65.0,
-      "ticker_timestamp_ms": 1796688020404,
-      "day_change_pct": 0.46,
-      "orderbook_timestamp_ms": 1796688036780,
-      "book_bid_ask_ratio": 0.189,
+      "price": 64.3,
+      "ticker_timestamp_ms": 1796692543804,
+      "day_change_pct": -1.08,
+      "orderbook_timestamp_ms": 1796692691900,
+      "book_bid_ask_ratio": 0.442,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1053,18 +1250,18 @@
       "daily_close": 46.6,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 1.3,
-        "value_ratio": 1.004,
+        "return_pct": -1.5,
+        "value_ratio": 2.997,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 4.48,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 2.91,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 47.0,
-      "ticker_timestamp_ms": 1796688037858,
-      "day_change_pct": 0.86,
-      "orderbook_timestamp_ms": 1796688041242,
-      "book_bid_ask_ratio": 1.25,
+      "price": 45.7,
+      "ticker_timestamp_ms": 1796692698905,
+      "day_change_pct": -1.93,
+      "orderbook_timestamp_ms": 1796692712942,
+      "book_bid_ask_ratio": 1.848,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1090,24 +1287,24 @@
       "daily_close": 64209000.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -0.64,
-        "value_ratio": 0.637,
+        "return_pct": -0.99,
+        "value_ratio": 0.932,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.84,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 1.82,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": {
-        "return_pct": -0.5,
-        "value_ratio": 0.801,
+        "return_pct": 0.0,
+        "value_ratio": 0.621,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.84,
-        "last_completed_utc": "2026-12-07T23:45:00"
+        "distance_from_prior_low_pct": 1.83,
+        "last_completed_utc": "2026-12-08T01:00:00"
       },
-      "price": 64309000.0,
-      "ticker_timestamp_ms": 1796688036857,
-      "day_change_pct": 0.16,
-      "orderbook_timestamp_ms": 1796688039272,
-      "book_bid_ask_ratio": 1.51,
+      "price": 63601000.0,
+      "ticker_timestamp_ms": 1796692716307,
+      "day_change_pct": -0.95,
+      "orderbook_timestamp_ms": 1796692718182,
+      "book_bid_ask_ratio": 0.278,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1134,17 +1331,17 @@
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
         "return_pct": -0.42,
-        "value_ratio": 0.65,
+        "value_ratio": 1.929,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 3.93,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 3.49,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
       "price": 714.0,
-      "ticker_timestamp_ms": 1796687978343,
+      "ticker_timestamp_ms": 1796692631908,
       "day_change_pct": 0,
-      "orderbook_timestamp_ms": 1796688037405,
-      "book_bid_ask_ratio": 1.399,
+      "orderbook_timestamp_ms": 1796692718205,
+      "book_bid_ask_ratio": 1.774,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1171,17 +1368,17 @@
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
         "return_pct": -0.67,
-        "value_ratio": 0.056,
+        "value_ratio": 0.218,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.77,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 2.08,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
       "price": 29.7,
-      "ticker_timestamp_ms": 1796687982365,
-      "day_change_pct": 1.02,
-      "orderbook_timestamp_ms": 1796688039104,
-      "book_bid_ask_ratio": 0.294,
+      "ticker_timestamp_ms": 1796692692963,
+      "day_change_pct": 0,
+      "orderbook_timestamp_ms": 1796692715804,
+      "book_bid_ask_ratio": 0.781,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1207,18 +1404,18 @@
       "daily_close": 1267.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 0.56,
-        "value_ratio": 2.305,
+        "return_pct": -0.79,
+        "value_ratio": 2.06,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 0.56,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 0.16,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 1267.0,
-      "ticker_timestamp_ms": 1796688001755,
-      "day_change_pct": 0,
-      "orderbook_timestamp_ms": 1796688040980,
-      "book_bid_ask_ratio": 1.286,
+      "price": 1263.0,
+      "ticker_timestamp_ms": 1796692675388,
+      "day_change_pct": -0.32,
+      "orderbook_timestamp_ms": 1796692715000,
+      "book_bid_ask_ratio": 1.493,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1245,11 +1442,11 @@
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": null,
       "m15": null,
-      "price": 79.5,
-      "ticker_timestamp_ms": 1796688004609,
-      "day_change_pct": -0.5,
-      "orderbook_timestamp_ms": 1796688039081,
-      "book_bid_ask_ratio": 1.474,
+      "price": 79.2,
+      "ticker_timestamp_ms": 1796692563988,
+      "day_change_pct": -0.38,
+      "orderbook_timestamp_ms": 1796692711901,
+      "book_bid_ask_ratio": 1.48,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1260,7 +1457,7 @@
         "warning": false,
         "caution": {
           "PRICE_FLUCTUATIONS": false,
-          "TRADING_VOLUME_SOARING": false,
+          "TRADING_VOLUME_SOARING": true,
           "DEPOSIT_AMOUNT_SOARING": false,
           "GLOBAL_PRICE_DIFFERENCES": false,
           "CONCENTRATION_OF_SMALL_ACCOUNTS": false
@@ -1275,18 +1472,18 @@
       "daily_close": 21.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 0.96,
-        "value_ratio": 0.258,
+        "return_pct": -1.43,
+        "value_ratio": 0.247,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 5.53,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 4.02,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 21.0,
-      "ticker_timestamp_ms": 1796688021801,
-      "day_change_pct": 0,
-      "orderbook_timestamp_ms": 1796688038915,
-      "book_bid_ask_ratio": 0.31,
+      "price": 20.8,
+      "ticker_timestamp_ms": 1796692699284,
+      "day_change_pct": -0.95,
+      "orderbook_timestamp_ms": 1796692708615,
+      "book_bid_ask_ratio": 0.575,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1312,18 +1509,18 @@
       "daily_close": 175.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 3.55,
-        "value_ratio": 5.672,
-        "close_above_prior_high": true,
-        "distance_from_prior_low_pct": 19.86,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "return_pct": -0.57,
+        "value_ratio": 12.736,
+        "close_above_prior_high": false,
+        "distance_from_prior_low_pct": 19.18,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 175.0,
-      "ticker_timestamp_ms": 1796688031099,
-      "day_change_pct": 0,
-      "orderbook_timestamp_ms": 1796688040565,
-      "book_bid_ask_ratio": 0.859,
+      "price": 168.0,
+      "ticker_timestamp_ms": 1796692681792,
+      "day_change_pct": -4.0,
+      "orderbook_timestamp_ms": 1796692718395,
+      "book_bid_ask_ratio": 0.723,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1349,18 +1546,18 @@
       "daily_close": 217.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 0.46,
-        "value_ratio": 0.47,
+        "return_pct": -0.92,
+        "value_ratio": 0.824,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 3.33,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 2.38,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 218.0,
-      "ticker_timestamp_ms": 1796688026118,
-      "day_change_pct": 0.46,
-      "orderbook_timestamp_ms": 1796688039933,
-      "book_bid_ask_ratio": 0.936,
+      "price": 216.0,
+      "ticker_timestamp_ms": 1796692713170,
+      "day_change_pct": -0.46,
+      "orderbook_timestamp_ms": 1796692717933,
+      "book_bid_ask_ratio": 0.857,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1372,7 +1569,7 @@
         "caution": {
           "PRICE_FLUCTUATIONS": false,
           "TRADING_VOLUME_SOARING": true,
-          "DEPOSIT_AMOUNT_SOARING": false,
+          "DEPOSIT_AMOUNT_SOARING": true,
           "GLOBAL_PRICE_DIFFERENCES": false,
           "CONCENTRATION_OF_SMALL_ACCOUNTS": false
         }
@@ -1386,24 +1583,24 @@
       "daily_close": 12.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": -1.64,
-        "value_ratio": 0.184,
+        "return_pct": -0.83,
+        "value_ratio": 0.411,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 31.15,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 30.05,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": {
-        "return_pct": -0.83,
-        "value_ratio": 0.307,
+        "return_pct": 9.24,
+        "value_ratio": 1.189,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 31.15,
-        "last_completed_utc": "2026-12-07T23:45:00"
+        "distance_from_prior_low_pct": 42.08,
+        "last_completed_utc": "2026-12-08T01:00:00"
       },
-      "price": 12.0,
-      "ticker_timestamp_ms": 1796688037890,
-      "day_change_pct": 0,
-      "orderbook_timestamp_ms": 1796688039634,
-      "book_bid_ask_ratio": 1.124,
+      "price": 12.7,
+      "ticker_timestamp_ms": 1796692715936,
+      "day_change_pct": 5.83,
+      "orderbook_timestamp_ms": 1796692717654,
+      "book_bid_ask_ratio": 2.205,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1429,18 +1626,18 @@
       "daily_close": 778.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 0.0,
-        "value_ratio": 0.395,
+        "return_pct": -1.93,
+        "value_ratio": 1.062,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.77,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 0.79,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 775.0,
-      "ticker_timestamp_ms": 1796688028649,
-      "day_change_pct": -0.39,
-      "orderbook_timestamp_ms": 1796688041542,
-      "book_bid_ask_ratio": 0.616,
+      "price": 769.0,
+      "ticker_timestamp_ms": 1796692700728,
+      "day_change_pct": -1.16,
+      "orderbook_timestamp_ms": 1796692719742,
+      "book_bid_ask_ratio": 0.361,
       "trade_strength": null,
       "phase": "other"
     },
@@ -1466,18 +1663,18 @@
       "daily_close": 1021.0,
       "last_day_utc": "2026-12-07T00:00:00",
       "h1": {
-        "return_pct": 1.29,
-        "value_ratio": 0.366,
+        "return_pct": -2.25,
+        "value_ratio": 4.551,
         "close_above_prior_high": false,
-        "distance_from_prior_low_pct": 2.82,
-        "last_completed_utc": "2026-12-07T23:00:00"
+        "distance_from_prior_low_pct": 0.5,
+        "last_completed_utc": "2026-12-08T00:00:00"
       },
       "m15": null,
-      "price": 1022.0,
-      "ticker_timestamp_ms": 1796688036127,
-      "day_change_pct": 0.1,
-      "orderbook_timestamp_ms": 1796688032234,
-      "book_bid_ask_ratio": 2.738,
+      "price": 988.0,
+      "ticker_timestamp_ms": 1796692710451,
+      "day_change_pct": -3.23,
+      "orderbook_timestamp_ms": 1796692711834,
+      "book_bid_ask_ratio": 2.821,
       "trade_strength": null,
       "phase": "reference"
     }
@@ -1488,5 +1685,5 @@
     "Completed candles only; missing intervals excluded; no forward filling.",
     "Already moved: daily +10% or latest completed 1h +5%; early: daily score >=65, value ratio >=1.2, 1h return >0 and 1h value ratio >=1.5."
   ],
-  "finished_at_utc": "2026-12-08T00:04:37.632971+00:00"
+  "finished_at_utc": "2026-12-08T01:22:35.004620+00:00"
 }
