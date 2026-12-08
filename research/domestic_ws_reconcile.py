@@ -21,16 +21,17 @@ def freeze(state,t,now):
     if type(t) is not int or t%STEP or not t<=now<=t+MAX_LAG:raise ValueError("Invalid freeze time")
     return {"cutoff":t,"frozen_at":now,"epoch":state.epoch,"connected":state.connected,
             "inventory":state.rows,"gaps":state.gaps,"invalid":state.invalid,
-            "bars":{m:[{"received_timestamp_ms":ts,**asdict(b)} for k,(ts,b) in sorted(v.items())
+            "bars":{m:[{"exchange_timestamp_ms":ts,"local_received_at":state.received_at[m].get(k),**asdict(b)} for k,(ts,b) in sorted(v.items())
                        if t-LOOKBACK<=k<t] for m,v in state.bars.items()}}
 
 def parse_stream(raw,t,frozen_at):
     bars={}
     for x in raw:
-        k=x["t"];ts=x["received_timestamp_ms"]
+        k=x["t"];ts=x["exchange_timestamp_ms"];received=x["local_received_at"]
         if type(k) is not int or k%STEP or not t-LOOKBACK<=k<t or k in bars:
             raise ValueError("Invalid stream bar")
-        if type(ts) is not int or not k<=ts/1000<=frozen_at+5:raise ValueError("Invalid stream timestamp")
+        if (type(ts) is not int or type(received) not in (int,float) or not k<=received<=frozen_at
+                or not k<=ts/1000<=received+5):raise ValueError("Invalid stream timestamp")
         b=Bar(**{f:x[f] for f in ("t","o","h","l","c","v","q")})
         # Apply the same validator used for REST rather than trusting serialized bars.
         from surge.cross_venue import iso
@@ -91,9 +92,20 @@ def reconcile(stream,rest,now):
             "full_window_matched_markets":sum(x["full_window_matched"] for x in rows.values()),
             "eligible":sum(x["eligible"] for x in rows.values()),"rows":rows,"promotion_allowed":False}
 
+def strict_window(p,stream):
+    rows=p.get("rows") or {}
+    return (p.get("rest_status")=="ready" and p.get("rest_halted") is None
+            and p.get("full_stream_window") is True and stream.get("connected") is True
+            and stream.get("invalid")==0 and stream.get("gaps")==0
+            and not any(p.get(k) for k in ("inventory_added","inventory_removed","inventory_metadata_changed"))
+            and bool(rows) and len(rows)==p.get("markets") and p.get("common_bars",0)>0
+            and all(r.get("inventory_stable") is True and r.get("mismatch_bars")==0
+                    and r.get("rest_only_bars")==0 and r.get("ws_only_bars")==0
+                    for r in rows.values()))
+
 def receipt(path,stream,rest,now):
     p=reconcile(stream,rest,now)
-    if not p["eligible"] or p["rest_status"]!="ready" or p["rest_halted"] is not None:
+    if not p["eligible"] or not strict_window(p,stream):
         raise ValueError("No complete independent REST receipt with reconciled eligible signals")
     # The timestamp is a local clock claim, not independently attested publication.
     body={"mode":"local_ws_receipt_v1","published_at":now,"stream":stream,"rest":rest,"prediction":p,
@@ -115,7 +127,7 @@ def grade_receipt(obj,now,**kwargs):
     p=body["prediction"];pub=body["published_at"]
     if not p["cutoff"]<=p["generated_at"]<=pub<=now or pub-p["cutoff"]>MAX_LAG or p!=reconcile(body["stream"],body["rest"],p["generated_at"]):
         raise ValueError("Receipt verification")
-    if not p["eligible"] or p["rest_status"]!="ready" or p["rest_halted"] is not None:
+    if not p["eligible"] or not strict_window(p,body["stream"]):
         raise ValueError("No complete independent REST receipt with reconciled eligible signals")
     g=grade(p,pub,now,**kwargs)
     return {"mode":"local_unattested_ws_grade_v1","source_sha256":obj["sha256"],"external_attestation":False,
