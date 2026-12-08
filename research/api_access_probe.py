@@ -124,19 +124,30 @@ def summarize(inventory, tickers, now):
     if expected and actual is not None and expected != actual:
         reasons.append("market_set_mismatch")
     valid = 0
+    stale, invalid, future = [], [], []
     quotes = []
     for row in tickers or []:
         p, stamp = row.get("trade_price"), row.get("timestamp")
-        if (type(p) in (int,float) and math.isfinite(p) and p>0 and type(stamp) is int
-                and 0<=now-stamp/1000<=MAX_AGE):
+        name = row.get("market")
+        if not (type(p) in (int,float) and math.isfinite(p) and p>0 and type(stamp) is int and stamp>0):
+            invalid.append(name)
+        elif stamp/1000>now:
+            future.append(name)
+        elif now-stamp/1000>MAX_AGE:
+            stale.append(name)
+        else:
             valid += 1
         if row.get("market")=="KRW-BTC":
             quotes.append({k:row.get(k) for k in ("market","trade_price","timestamp","trade_timestamp")})
-    if not tickers or valid != len(tickers):
-        reasons.append("invalid_or_stale_ticker_rows")
+    if not tickers or invalid or future:
+        reasons.append("invalid_or_future_ticker_rows")
+    if stale:
+        reasons.append("ticker_updates_older_than_120s")
     return {"inventory_count":len(expected) if expected else None,
             "ticker_count":len(actual) if actual is not None else None,
             "fresh_ticker_rows":valid,
+            "stale_ticker_markets":stale, "invalid_ticker_markets":invalid,
+            "future_ticker_markets":future, "ticker_freshness_limit_seconds":MAX_AGE,
             "missing_markets":sorted(expected-actual) if expected and actual is not None else None,
             "unexpected_markets":sorted(actual-expected) if expected and actual is not None else None,
             "sample_quotes":quotes, "quality_reasons":reasons,
@@ -161,7 +172,9 @@ def run(probe):
     return dict(report, mode="public_endpoint_diagnostic_only", generated_at_utc=datetime.fromtimestamp(
         probe.clock(), timezone.utc).isoformat(), events=probe.events, calls=probe.calls,
         halted=probe.halted, promotion_allowed=False,
-        limitation="Sequential quote requests are not simultaneous; no REST/WebSocket parity or prediction implied.")
+        all_endpoint_requests_succeeded=all(any(e["endpoint"]==label and e["result"]=="ok" for e in probe.events)
+            for label in ("market_plain","market_details","ticker_single","ticker_all_krw","ticker_pair")),
+        limitation="Sequential quotes are not simultaneous. Older exchange update timestamps may reflect inactive markets, not transport failure. No REST/WebSocket parity or prediction implied.")
 
 def main():
     p=argparse.ArgumentParser()
