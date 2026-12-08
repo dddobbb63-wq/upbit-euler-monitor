@@ -1,0 +1,180 @@
+"""Bounded public Upbit endpoint diagnostics; never produces trading signals."""
+import argparse
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+import json
+import math
+import socket
+import time
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+BASE = "https://api.upbit.com/v1/"
+MAX_BODY = 4 * 1024 * 1024
+STOP = {401, 403, 418, 451}
+MAX_AGE = 120
+
+def retry_delay(headers, now):
+    raw = headers.get("Retry-After", "2")
+    try:
+        delay = float(raw)
+    except (TypeError, ValueError):
+        try:
+            delay = parsedate_to_datetime(raw).timestamp() - now
+        except (TypeError, ValueError, OverflowError):
+            return None
+    return max(2, delay) if math.isfinite(delay) and delay <= 30 else None
+
+def transport_kind(exc):
+    cause = exc.reason if isinstance(exc, URLError) else exc
+    if isinstance(cause, socket.gaierror):
+        return "dns"
+    if isinstance(cause, TimeoutError):
+        return "timeout"
+    if isinstance(cause, OSError):
+        return "transport"
+    return "unknown_transport"
+
+class Probe:
+    def __init__(self, opener=urlopen, sleep=time.sleep, clock=time.time, monotonic=time.monotonic):
+        self.opener, self.sleep, self.clock, self.monotonic = opener, sleep, clock, monotonic
+        self.events = []
+        self.halted = False
+        self.calls = 0
+        self.next_call = 0
+
+    def request(self, label, path, **params):
+        if self.halted:
+            return None
+        req = Request(BASE + path + "?" + urlencode(params),
+                      headers={"Accept": "application/json", "User-Agent": "SurgeMonitor-Diagnostic/1.0"})
+        for attempt in range(2):
+            self.sleep(max(0, self.next_call - self.monotonic()))
+            started = self.monotonic()
+            self.calls += 1
+            event = {"endpoint": label, "attempt": attempt+1, "started_at": self.clock(),
+                     "http_status": None, "remaining_req": None, "retry_after": None,
+                     "result": None}
+            delay = 0.25
+            payload = None
+            retry = False
+            try:
+                with self.opener(req, timeout=8) as response:
+                    event["http_status"] = response.status
+                    event["remaining_req"] = response.headers.get("Remaining-Req")
+                    event["retry_after"] = response.headers.get("Retry-After")
+                    raw = response.read(MAX_BODY+1)
+                    event["body_bytes"] = len(raw)
+                    if len(raw)>MAX_BODY:
+                        raise ValueError("body_limit")
+                    payload = json.loads(raw)
+                    if not isinstance(payload, list) or not payload or not all(isinstance(r,dict) for r in payload):
+                        raise ValueError("invalid_array")
+                    event["result"] = "ok"
+                    event["rows"] = len(payload)
+            except HTTPError as exc:
+                code = exc.code
+                event.update(http_status=code, remaining_req=exc.headers.get("Remaining-Req"),
+                             retry_after=exc.headers.get("Retry-After"), result="http_error")
+                if code in STOP:
+                    self.halted = True
+                elif code == 429:
+                    pause = retry_delay(exc.headers, self.clock())
+                    if pause is None or attempt == 1:
+                        self.halted = True
+                    else:
+                        retry, delay = True, pause
+                elif 500 <= code < 600:
+                    retry, delay = True, 2
+                exc.close()
+            except (OSError, URLError) as exc:
+                event["result"] = transport_kind(exc)
+                # One bounded retry only; DNS configuration errors are not retried.
+                retry = event["result"] in ("timeout", "transport")
+                delay = 2
+            except (ValueError, UnicodeError):
+                event["result"] = "invalid_response"
+            finally:
+                event["elapsed_ms"] = round((self.monotonic()-started)*1000)
+                self.events.append(event)
+                if any(p.strip() == "sec=0" for p in (event["remaining_req"] or "").split(";")):
+                    delay = max(delay, 1.0)
+                self.next_call = self.monotonic()+delay
+            if event["result"] == "ok":
+                return payload
+            if self.halted or not retry or attempt == 1:
+                return None
+
+def market_set(rows, krw_only=False):
+    if not rows:
+        return None
+    names = [r.get("market") for r in rows]
+    if not all(isinstance(n, str) and n for n in names) or len(names)!=len(set(names)):
+        return None
+    return {n for n in names if not krw_only or n.startswith("KRW-")}
+
+def summarize(inventory, tickers, now):
+    expected = market_set(inventory, True)
+    actual = market_set(tickers)
+    reasons = []
+    if not expected or actual is None:
+        reasons.append("inventory_or_ticker_unverified")
+    if expected and actual is not None and expected != actual:
+        reasons.append("market_set_mismatch")
+    valid = 0
+    quotes = []
+    for row in tickers or []:
+        p, stamp = row.get("trade_price"), row.get("timestamp")
+        if (type(p) in (int,float) and math.isfinite(p) and p>0 and type(stamp) is int
+                and 0<=now-stamp/1000<=MAX_AGE):
+            valid += 1
+        if row.get("market")=="KRW-BTC":
+            quotes.append({k:row.get(k) for k in ("market","trade_price","timestamp","trade_timestamp")})
+    if not tickers or valid != len(tickers):
+        reasons.append("invalid_or_stale_ticker_rows")
+    return {"inventory_count":len(expected) if expected else None,
+            "ticker_count":len(actual) if actual is not None else None,
+            "fresh_ticker_rows":valid,
+            "missing_markets":sorted(expected-actual) if expected and actual is not None else None,
+            "unexpected_markets":sorted(actual-expected) if expected and actual is not None else None,
+            "sample_quotes":quotes, "quality_reasons":reasons,
+            "status":"verified_endpoint_snapshot" if not reasons else "degraded"}
+
+def run(probe):
+    plain = probe.request("market_plain","market/all")
+    detail = probe.request("market_details","market/all",is_details="true")
+    single = probe.request("ticker_single","ticker",markets="KRW-BTC")
+    all_rows = probe.request("ticker_all_krw","ticker/all",quote_currencies="KRW")
+    # Small comparison request only, never an alternate route after a restriction.
+    pair = probe.request("ticker_pair","ticker",markets="KRW-BTC,KRW-ETH")
+    report = summarize(detail, all_rows, probe.clock())
+    if market_set(plain, True)!=market_set(detail, True):
+        report["quality_reasons"].append("inventory_variant_mismatch")
+    if market_set(single)!={"KRW-BTC"} or market_set(pair)!={"KRW-BTC","KRW-ETH"}:
+        report["quality_reasons"].append("sample_endpoint_unverified")
+    if probe.halted:
+        report["quality_reasons"].append("restriction_or_retry_budget")
+    if report["quality_reasons"]:
+        report["status"]="degraded"
+    return dict(report, mode="public_endpoint_diagnostic_only", generated_at_utc=datetime.fromtimestamp(
+        probe.clock(), timezone.utc).isoformat(), events=probe.events, calls=probe.calls,
+        halted=probe.halted, promotion_allowed=False,
+        limitation="Sequential quote requests are not simultaneous; no REST/WebSocket parity or prediction implied.")
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--output",type=Path,default=Path("api-access-output/report.json"))
+    args=p.parse_args()
+    report=run(Probe())
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    tmp=args.output.with_suffix(".tmp")
+    tmp.write_text(json.dumps(report,allow_nan=False),encoding="utf-8")
+    tmp.replace(args.output)
+    print("UPBIT_API_ACCESS "+json.dumps(report,allow_nan=False),flush=True)
+    if report["status"]!="verified_endpoint_snapshot":
+        raise SystemExit(1)
+
+if __name__=="__main__":
+    main()
