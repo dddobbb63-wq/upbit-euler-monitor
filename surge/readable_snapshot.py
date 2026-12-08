@@ -8,8 +8,8 @@ import math
 from pathlib import Path
 from surge.market import utc
 
-STABLE={'KRW-USDT','KRW-USDC','KRW-USD1','KRW-DAI','KRW-USDS','KRW-USDE',
-        'KRW-USDG','KRW-PYUSD','KRW-RLUSD','KRW-EURC','KRW-JPYC','KRW-XAUT'}
+from surge.universe_policy import PEGGED_MARKETS as STABLE, RESEARCH_EXCLUDED
+
 MAX_AGE=75*60
 LIMIT=8
 
@@ -49,7 +49,7 @@ def summarize(rows,now,source_sha256):
     reasons=[]
     if now-t>MAX_AGE or int(now//3600)*3600!=t:reasons.append('not_current_hour')
     if fresh/len(rows)<.95:reasons.append('fresh_coverage_below_95pct')
-    research=[r for r in rows if r['market'] not in STABLE|{'KRW-BTC','KRW-EUL'}]
+    research=[r for r in rows if r['market'] not in RESEARCH_EXCLUDED]
     eligible=[r for r in research if r.get('signal_eligible') is True]
     signals=[r for r in eligible if r.get('signal') is True]
     blocked=[r for r in research if not r.get('signal_eligible')]
