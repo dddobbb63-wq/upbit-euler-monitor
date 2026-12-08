@@ -186,16 +186,47 @@ def predict(s,now):
             "eligible":sum(r["eligible"] for r in rows.values()),
             "alerts":{k:sum(r["alerts"][k] for r in rows.values()) for k in RULES},"rows":rows,"promotion_allowed":False}
 
+def capture_timing(now, allow_next=False):
+    """Plan once, before any API requests; never relabel a missed cutoff."""
+    cutoff=cutoff_at(now)
+    delay=validation_delay(now)
+    if not delay:
+        return {"initial_cutoff":cutoff,"planned_cutoff":cutoff,"wait_seconds":0,"status":"on_time"}
+    # Fixed six-hour grading slots must never be substituted with another window.
+    fixed=lambda t:t%21600==5700
+    if not allow_next or fixed(cutoff) or fixed(cutoff+STEP):
+        return {"initial_cutoff":cutoff,"planned_cutoff":cutoff,"wait_seconds":0,"status":"late_start"}
+    return {"initial_cutoff":cutoff,"planned_cutoff":cutoff+STEP,"wait_seconds":delay,"status":"next_window_planned"}
+
+def timed_capture(allow_next=False, clock=time.time, sleep=time.sleep, capture=collect):
+    timing=capture_timing(clock(),allow_next)
+    if timing["wait_seconds"]:sleep(timing["wait_seconds"])
+    now=clock()
+    if cutoff_at(now)!=timing["planned_cutoff"] or timing["status"]=="late_start" or validation_delay(now):
+        s={"cutoff":timing["planned_cutoff"],"started_at":now,"capture_status":"late_start",
+           "inventory":None,"inventory_received_at":None,"records":{},"calls":0,"halted":None}
+    else:
+        s=capture(clock=clock,sleep=sleep)
+    timing["actual_cutoff"]=s["cutoff"]
+    timing["capture_status"]=s["capture_status"]
+    timing["missed_initial_cutoff"]=timing["status"]!="on_time"
+    return s,timing
+
 def main():
     p=Path("domestic-fast-output");p.mkdir(exist_ok=False)
     strict=os.environ.get("DOMESTIC_FAST_VALIDATE")=="1"
     if strict:
         delay=validation_delay(time.time())
         if delay:time.sleep(delay)
-    s=collect();r=predict(s,time.time())
+    if strict:
+        s=collect()
+    else:
+        s,timing=timed_capture(os.environ.get("DOMESTIC_FAST_ALIGN_NEXT")=="1")
+        print("DOMESTIC_FAST_TIMING "+json.dumps(timing,allow_nan=False),flush=True)
+    r=predict(s,time.time())
     for n,x in (("snapshot",s),("prediction",r)):
         (p/(n+".json")).write_text(json.dumps(x,allow_nan=False),encoding="utf-8")
     print("DOMESTIC_FAST "+json.dumps({k:v for k,v in r.items() if k!="rows"},allow_nan=False),flush=True)
     if strict and r["status"]!="ready":raise RuntimeError("Validation requires fresh complete universe")
-    if r["status"] not in ("ready","partial","late_start"):raise RuntimeError("No fresh eligible scan")
+    if r["status"] not in ("ready","partial"):raise RuntimeError("No fresh eligible scan: "+r["status"])
 if __name__=="__main__":main()
