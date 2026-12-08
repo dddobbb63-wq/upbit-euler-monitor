@@ -212,6 +212,23 @@ def timed_capture(allow_next=False, clock=time.time, sleep=time.sleep, capture=c
     timing["missed_initial_cutoff"]=timing["status"]!="on_time"
     return s,timing
 
+def readable_alerts(prediction,now):
+    """Bounded research-only log view; no stale or partial cohort shortlist."""
+    if (prediction.get("status")!="ready" or not prediction["cutoff"]<=prediction["generated_at"]<=now
+            or now-prediction["cutoff"]>MAX_LAG):
+        return []
+    rows=[]
+    for row in prediction["rows"].values():
+        if not row["eligible"] or not any(row["alerts"].values()):continue
+        f=row["features"]
+        rows.append({"market":row["market"],"name":row["name"],"cutoff":prediction["cutoff"],
+                     "generated_at":prediction["generated_at"],"source_sha256":prediction["source_sha256"],
+                     "alerts":row["alerts"],"return_15m":f["return_15m"],
+                     "relative_observed_volume":f["relative_observed_volume"],
+                     "quote_ratio":f["quote_ratio"],"quote_acceleration":f["quote_acceleration"],
+                     "last_quote_krw":f["last_quote_krw"],"promotion_allowed":False})
+    return sorted(rows,key=lambda row:(-row["relative_observed_volume"],row["market"]))[:10]
+
 def main():
     p=Path("domestic-fast-output");p.mkdir(exist_ok=False)
     strict=os.environ.get("DOMESTIC_FAST_VALIDATE")=="1"
@@ -227,6 +244,8 @@ def main():
     for n,x in (("snapshot",s),("prediction",r)):
         (p/(n+".json")).write_text(json.dumps(x,allow_nan=False),encoding="utf-8")
     print("DOMESTIC_FAST "+json.dumps({k:v for k,v in r.items() if k!="rows"},allow_nan=False),flush=True)
+    for row in readable_alerts(r,time.time()):
+        print("DOMESTIC_FAST_ALERT "+json.dumps(row,allow_nan=False),flush=True)
     if strict and r["status"]!="ready":raise RuntimeError("Validation requires fresh complete universe")
     if r["status"] not in ("ready","partial"):raise RuntimeError("No fresh eligible scan: "+r["status"])
 if __name__=="__main__":main()
