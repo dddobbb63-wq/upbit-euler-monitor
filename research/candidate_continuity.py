@@ -7,6 +7,8 @@ TTL=86400
 STEP=300
 CAP=50
 PRIORITY_CAP=40
+FOREIGN_RESERVE=10
+CARRY_RESERVE=10
 MAX_FRESH_AGE=1800
 HORIZONS=(900,3600,14400)
 FOREIGN=("binance","coinbase")
@@ -73,7 +75,15 @@ def select(ledger,baseline=False,cap=PRIORITY_CAP):
     eligible=[(a,r) for a,r in ledger.items()
               if r["state"] in ("active","verification_pending","cooling")
               and (not baseline or (r["state"]=="active" and r["domestic"]))]
-    return [a for a,_ in sorted(eligible,key=priority)[:cap]]
+    ordered=sorted(eligible,key=priority)
+    if baseline:return [a for a,_ in ordered[:cap]]
+    # Reserve slots for independent foreign-only evidence and prior unresolved signals.
+    # Reservations are bounded; unused slots return to the common queue.
+    overseas=[a for a,r in ordered if r["state"]=="active" and r["foreign"] and not r["domestic"]]
+    carry=[a for a,r in ordered if r["state"] in ("verification_pending","cooling")]
+    chosen=overseas[:min(FOREIGN_RESERVE,cap)]+carry[:min(CARRY_RESERVE,max(0,cap-min(FOREIGN_RESERVE,len(overseas))))]
+    seen=set(chosen)
+    return (chosen+[a for a,_ in ordered if a not in seen])[:cap]
 
 def precision_plan(pool,priority,cutoff):
     pool=sorted(set(pool));p=set(pool)

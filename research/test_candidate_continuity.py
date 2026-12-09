@@ -34,6 +34,14 @@ class ContinuityTest(unittest.TestCase):
         x=update({},snap(300,{"POL":row()}))
         self.assertEqual(plan_audit(x,[])["POL"],"not_selected_capacity")
         self.assertEqual(plan_audit(x,[],[])["POL"],"not_in_eligible_inventory")
+    def test_reserved_foreign_and_carry_under_crowding(self):
+        old=update({},snap(300,{"KEEP":row()}))
+        rows={"A"+str(i):row(20,1,1) for i in range(65)}
+        rows["POL"]=row()
+        x=update(old,snap(600,rows));chosen=select(x)
+        self.assertIn("POL",chosen);self.assertIn("KEEP",chosen)
+        self.assertEqual(len(set(chosen)),40)
+        self.assertNotIn("POL",select(x,True))
     def test_no_missing_or_future_imputation(self):
         self.assertIsNone(outcome({600:(100,110)},600,900))
         frames=[{"summary":snap(300,{"POL":row()}),"publication":350,"bars":{}},
