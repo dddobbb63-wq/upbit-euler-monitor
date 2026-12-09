@@ -5,21 +5,21 @@
 
 | 종목 | Surge Score | 현재가 | 신호 | 상승 근거 | 위험 요인 |
 |---|---:|---:|---|---|---|
-| KRW-CHIP | 44.53 | 28.5 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:relative_volume, h1:breakout20, h1:bb_squeeze_release, h4:relative_volume | long_trend:downtrend |
-| KRW-TRX | 36.85 | 367.0 | 관찰 | h1:breakout20, h1:bb_squeeze_release, h4:breakout20, h4:bb_squeeze_release, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-PIEVERSE | 32.39 | 5985.0 | 관찰 | m15:btc_outperformance, h1:relative_volume, h1:bb_squeeze_release | — |
-| KRW-BTC | 32.10 | 68550000.0 | 관찰 | h1:relative_volume, h4:relative_volume, h4:breakout20, h4:bb_squeeze_release, h4:rsi_bullish_divergence | long_trend:downtrend, trade_flow:missing |
+| KRW-CHIP | 44.53 | 28.1 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:relative_volume, h1:breakout20, h1:bb_squeeze_release, h4:relative_volume | long_trend:downtrend |
+| KRW-TRX | 36.85 | 365.0 | 관찰 | h1:breakout20, h1:bb_squeeze_release, h4:breakout20, h4:bb_squeeze_release, h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-PIEVERSE | 32.39 | 6025.0 | 관찰 | m15:btc_outperformance, h1:relative_volume, h1:bb_squeeze_release | — |
+| KRW-BTC | 32.10 | 68191000.0 | 관찰 | h1:relative_volume, h4:relative_volume, h4:breakout20, h4:bb_squeeze_release, h4:rsi_bullish_divergence | long_trend:downtrend, trade_flow:missing |
 | KRW-NIL | 31.88 | 53.5 | 관찰 | m15:breakout20, m15:btc_outperformance, h1:breakout20, h1:btc_outperformance, h4:relative_volume, h1:verified_trade_buy_pressure | long_trend:insufficient, market_alert:TRADING_VOLUME_SOARING |
-| KRW-ETH | 28.15 | 2033000.0 | 관찰 | h1:relative_volume, h4:relative_volume, h4:bb_squeeze_release | long_trend:downtrend |
-| KRW-LIT | 27.82 | 2544.0 | 관찰 | h1:rsi_bullish_divergence, h1:spring_reclaim, h4:relative_volume, h4:spring_reclaim, h1:verified_trade_buy_pressure | long_trend:insufficient |
-| KRW-DOS | 27.40 | 78.3 | 관찰 | h4:relative_volume, h4:breakout20 | long_trend:insufficient, market_alert:DEPOSIT_AMOUNT_SOARING |
-| KRW-VVV | 27.26 | 32630.0 | 관찰 | h1:relative_volume, h4:relative_volume, h4:bb_squeeze_release | — |
-| KRW-HYPE | 27.01 | 85750.0 | 관찰 | h4:relative_volume, h4:bb_squeeze_release | long_trend:insufficient |
-| KRW-PROM | 26.96 | 6860.0 | 관찰 | h1:breakout20 | long_trend:insufficient |
-| KRW-GTC | 23.92 | 139.0 | 관찰 | m15:bb_squeeze_release, h4:relative_volume, h4:bb_squeeze_release, h1:verified_trade_buy_pressure | long_trend:insufficient |
+| KRW-ETH | 28.15 | 2019000.0 | 관찰 | h1:relative_volume, h4:relative_volume, h4:bb_squeeze_release | long_trend:downtrend |
+| KRW-LIT | 27.82 | 2522.0 | 관찰 | h1:rsi_bullish_divergence, h1:spring_reclaim, h4:relative_volume, h4:spring_reclaim, h1:verified_trade_buy_pressure | long_trend:insufficient |
+| KRW-DOS | 27.40 | 78.7 | 관찰 | h4:relative_volume, h4:breakout20 | long_trend:insufficient, market_alert:DEPOSIT_AMOUNT_SOARING |
+| KRW-VVV | 27.26 | 32520.0 | 관찰 | h1:relative_volume, h4:relative_volume, h4:bb_squeeze_release | — |
+| KRW-HYPE | 27.01 | 85200.0 | 관찰 | h4:relative_volume, h4:bb_squeeze_release | long_trend:insufficient |
+| KRW-PROM | 26.96 | 6820.0 | 관찰 | h1:breakout20 | long_trend:insufficient |
+| KRW-GTC | 23.92 | 138.0 | 관찰 | m15:bb_squeeze_release, h4:relative_volume, h4:bb_squeeze_release, h1:verified_trade_buy_pressure | long_trend:insufficient |
 | KRW-SOON | 22.16 | 299.0 | 관찰 | m15:relative_volume, m15:bb_squeeze_release, h4:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
-| KRW-ZRO | 21.15 | 920.0 | 관찰 | h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:rsi_bullish_divergence, h4:spring_reclaim | long_trend:downtrend, trade_flow:missing |
-| KRW-AVAX | 20.91 | 7885.0 | 관찰 | h4:relative_volume, h4:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
+| KRW-ZRO | 21.15 | 900.0 | 관찰 | h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:rsi_bullish_divergence, h4:spring_reclaim | long_trend:downtrend, trade_flow:missing |
+| KRW-AVAX | 20.91 | 7820.0 | 관찰 | h4:relative_volume, h4:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
 
 ## 실험 관찰 순위
 
