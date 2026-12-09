@@ -5,21 +5,21 @@
 
 | 종목 | Surge Score | 현재가 | 신호 | 상승 근거 | 위험 요인 |
 |---|---:|---:|---|---|---|
-| KRW-LA | 44.52 | 41.8 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:relative_volume, h1:breakout20, h1:btc_outperformance, h4:relative_volume, h4:breakout20, h4:bb_squeeze_release, h4:btc_outperformance | long_trend:downtrend |
-| KRW-GTC | 44.11 | 140.0 | 관찰 | m15:bb_squeeze_release, h1:relative_volume, h4:relative_volume | long_trend:insufficient |
-| KRW-USDC | 35.80 | 1346.0 | 관찰 | m15:bb_squeeze_release, h1:relative_volume, h1:spring_reclaim, h4:relative_volume | — |
-| KRW-UP2 | 27.84 | 56.4 | 관찰 | m15:bb_squeeze_release, h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:downtrend, market_alert:TRADING_VOLUME_SOARING, trade_flow:missing |
-| KRW-LIT | 27.74 | 2385.0 | 관찰 | m15:relative_volume, h1:relative_volume, h4:relative_volume | long_trend:insufficient |
-| KRW-DRV | 27.63 | 416.0 | 관찰 | m15:relative_volume, m15:breakout20, m15:rsi_bullish_divergence, h1:verified_trade_buy_pressure | long_trend:insufficient |
-| KRW-AVAX | 26.91 | 7680.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend |
-| KRW-ATOM | 25.78 | 1352.0 | 관찰 | m15:relative_volume, m15:bb_squeeze_release, h1:relative_volume, h1:bb_squeeze_release, h1:spring_reclaim, h4:bb_squeeze_release | long_trend:downtrend |
-| KRW-ELSA | 24.17 | 141.0 | 관찰 | m15:bb_squeeze_release, h1:relative_volume | — |
+| KRW-LA | 44.52 | 41.6 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:relative_volume, h1:breakout20, h1:btc_outperformance, h4:relative_volume, h4:breakout20, h4:bb_squeeze_release, h4:btc_outperformance | long_trend:downtrend |
+| KRW-GTC | 44.11 | 139.0 | 관찰 | m15:bb_squeeze_release, h1:relative_volume, h4:relative_volume | long_trend:insufficient |
+| KRW-USDC | 35.80 | 1348.0 | 관찰 | m15:bb_squeeze_release, h1:relative_volume, h1:spring_reclaim, h4:relative_volume | — |
+| KRW-UP2 | 27.84 | 55.5 | 관찰 | m15:bb_squeeze_release, h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:downtrend, market_alert:TRADING_VOLUME_SOARING, trade_flow:missing |
+| KRW-LIT | 27.74 | 2380.0 | 관찰 | m15:relative_volume, h1:relative_volume, h4:relative_volume | long_trend:insufficient |
+| KRW-DRV | 27.63 | 419.0 | 관찰 | m15:relative_volume, m15:breakout20, m15:rsi_bullish_divergence, h1:verified_trade_buy_pressure | long_trend:insufficient |
+| KRW-AVAX | 26.91 | 7685.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend |
+| KRW-ATOM | 25.78 | 1346.0 | 관찰 | m15:relative_volume, m15:bb_squeeze_release, h1:relative_volume, h1:bb_squeeze_release, h1:spring_reclaim, h4:bb_squeeze_release | long_trend:downtrend |
+| KRW-ELSA | 24.17 | 142.0 | 관찰 | m15:bb_squeeze_release, h1:relative_volume | — |
 | KRW-TRX | 23.98 | 364.0 | 관찰 | h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-DOS | 23.60 | 75.8 | 관찰 | h4:relative_volume, h4:bb_squeeze_release, h4:btc_outperformance | long_trend:insufficient, market_alert:DEPOSIT_AMOUNT_SOARING |
-| KRW-HYPE | 23.36 | 82800.0 | 관찰 | m15:relative_volume, h1:verified_trade_buy_pressure | long_trend:insufficient |
-| KRW-BTC | 22.60 | 65371000.0 | 관찰 | h1:relative_volume, h4:rsi_bullish_divergence | long_trend:downtrend, trade_flow:missing |
-| KRW-XLM | 22.30 | 164.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
-| KRW-CP | 19.71 | 5.79 | 관찰 | m15:rsi_bullish_divergence, h4:relative_volume | long_trend:insufficient, market_alert:TRADING_VOLUME_SOARING |
+| KRW-DOS | 23.60 | 76.4 | 관찰 | h4:relative_volume, h4:bb_squeeze_release, h4:btc_outperformance | long_trend:insufficient, market_alert:DEPOSIT_AMOUNT_SOARING |
+| KRW-HYPE | 23.36 | 82700.0 | 관찰 | m15:relative_volume, h1:verified_trade_buy_pressure | long_trend:insufficient |
+| KRW-BTC | 22.60 | 65584000.0 | 관찰 | h1:relative_volume, h4:rsi_bullish_divergence | long_trend:downtrend, trade_flow:missing |
+| KRW-XLM | 22.30 | 165.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:bb_squeeze_release | long_trend:downtrend, trade_flow:missing |
+| KRW-CP | 19.71 | 5.78 | 관찰 | m15:rsi_bullish_divergence, h4:relative_volume | long_trend:insufficient, market_alert:TRADING_VOLUME_SOARING |
 
 ## 실험 관찰 순위
 
