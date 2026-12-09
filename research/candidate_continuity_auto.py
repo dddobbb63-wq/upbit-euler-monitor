@@ -57,7 +57,8 @@ def refresh(priority,ledger,clock=time.time):
     lanes={v:Lane(v,t,halted=s["halted"].get(v)) for v in VENUES}
     meta=lanes["coinbase"].get(*CURRENCY)
     inv,ids,_=mapping(s,meta,clock())
-    selected=precision_plan(inv["rows"],priority,t)
+    eligible=[a for a,r in inv["rows"].items() if r.get("domestic_status")=="inventory_ready"]
+    selected=precision_plan(eligible,priority,t)
     plans={a:plan(a,t,inv,ids[a]) for a in selected}
     def work(v):
         return {a:lanes[v].get(*plans[a][v]) for a in selected if v in plans[a]}
@@ -76,8 +77,9 @@ def refresh(priority,ledger,clock=time.time):
                 b=normalize(v,payload,t-48*STEP,t,market)
                 rows[a][v]={"status":"observed","features":features(b,t),"sparse_features":sparse(b,t)}
             except ERRORS:rows[a][v]={"status":"invalid_observation"}
-    return {"cutoff":t,"generated_at":now,"status":"ready" if now-t<=900 else "stale",
-        "selected":selected,"audit":plan_audit(ledger,selected),"rows":rows,
+    usable=sum(bool(r.get("upbit",{}).get("sparse_features",{}).get("return_15m") is not None) for r in rows.values())
+    return {"cutoff":t,"generated_at":now,"status":"stale" if now-t>900 else "ready" if usable else "insufficient",
+        "selected":selected,"audit":plan_audit(ledger,selected,eligible),"rows":rows,
         "calls":{v:lanes[v].calls for v in VENUES},"halted":{v:lanes[v].halted for v in VENUES},
         "inventory":s,"currency":meta,"raw":raw,"promotion_allowed":False}
 

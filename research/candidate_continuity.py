@@ -44,7 +44,7 @@ def update(previous,summary):
         current=eligible and (d or f)
         if not current and old is None:continue
         last=t if current else old["last_signal"]
-        first=old["first_signal"] if old and t-old["last_signal"]<TTL else t
+        first=old["first_signal"] if old and (not current or t-old["last_signal"]<TTL) else t
         if not eligible and row is not None:
             state,reason="excluded","domestic_listing_not_ready"
         elif not current and t-last>=TTL:
@@ -84,11 +84,12 @@ def precision_plan(pool,priority,cutoff):
         chosen+=(rest+rest)[start:start+min(CAP-len(chosen),len(rest))]
     return chosen
 
-def plan_audit(ledger,chosen):
-    selected=set(chosen)
-    return {a:("selected_for_refresh" if a in selected else
-               "not_selected_capacity_or_inventory" if r["state"] in ("active","cooling","verification_pending") else r["reason"])
-            for a,r in ledger.items()}
+def plan_audit(ledger,chosen,pool=None):
+    selected=set(chosen); eligible=set(pool) if pool is not None else None
+    return {a:(r["reason"] if r["state"] not in ("active","cooling","verification_pending") else
+               "selected_for_refresh" if a in selected else
+               "not_in_eligible_inventory" if eligible is not None and a not in eligible else
+               "not_selected_capacity") for a,r in ledger.items()}
 
 def outcome(bars,entry,horizon):
     # A full observed path is required. Missing slots and conflicts are unknown.
@@ -107,7 +108,7 @@ def replay(frames,asof):
     memory={};decisions=[]
     for f in unique:
         t=f["summary"]["cutoff"]
-        memory=update({a:r for a,r in memory.items() if t-r["last_signal"]<TTL},f["summary"])
+        memory=update({a:r for a,r in memory.items() if t-r["last_signal"]<TTL+3600},f["summary"])
         decisions.append({"cutoff":t,"publication":f["publication"],
             "baseline":select(memory,True),"continuity":select(memory)})
     # At evaluation only: take later published closed bars, conflicting observations become unknown.

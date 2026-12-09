@@ -32,7 +32,8 @@ class ContinuityTest(unittest.TestCase):
         p=precision_plan(pool,["POL"]+pool[:60],300)
         self.assertEqual(p[0],"POL");self.assertEqual(len(set(p)),50)
         x=update({},snap(300,{"POL":row()}))
-        self.assertEqual(plan_audit(x,[])["POL"],"not_selected_capacity_or_inventory")
+        self.assertEqual(plan_audit(x,[])["POL"],"not_selected_capacity")
+        self.assertEqual(plan_audit(x,[],[])["POL"],"not_in_eligible_inventory")
     def test_no_missing_or_future_imputation(self):
         self.assertIsNone(outcome({600:(100,110)},600,900))
         frames=[{"summary":snap(300,{"POL":row()}),"publication":350,"bars":{}},
