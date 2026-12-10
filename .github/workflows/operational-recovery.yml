@@ -3,6 +3,8 @@ on:
   schedule:
     - cron: '43 * * * *'
   workflow_dispatch:
+  issues:
+    types: [opened]
   pull_request:
     paths:
       - 'surge/operational_recovery.py'
@@ -17,7 +19,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   inspect:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      (github.event_name != 'issues' || (github.event.action == 'opened' && github.event.sender.id == github.event.repository.owner.id && github.event.issue.user.id == github.event.sender.id && github.event.sender.type == 'User' && github.event.issue.title == '[surge] refresh production report')) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -40,7 +44,9 @@ jobs:
           if-no-files-found: error
   recover:
     needs: inspect
-    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    if: >-
+      github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch &&
+      (github.event_name != 'issues' || (github.event.action == 'opened' && github.event.sender.id == github.event.repository.owner.id && github.event.issue.user.id == github.event.sender.id && github.event.sender.type == 'User' && github.event.issue.title == '[surge] refresh production report'))
     permissions:
       contents: read
       actions: write

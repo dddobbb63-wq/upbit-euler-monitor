@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import patch
-import os,json
+import os,json,tempfile
+from pathlib import Path
+from surge.operational_recovery import authorized_issue, REQUEST_TITLE
 from surge.operational_recovery import decide,dispatch,report_age,MAX_AGE,COOLDOWN,ts
 
 class RecoveryTests(unittest.TestCase):
@@ -35,3 +37,36 @@ class RecoveryTests(unittest.TestCase):
         run.reset_mock()
         dispatch('a/b',{'decision':'cooldown'})
         run.assert_not_called()
+
+class IssueRefreshTests(unittest.TestCase):
+    def event(self):
+        user={'id':7,'type':'User'}
+        return {'action':'opened','repository':{'full_name':'a/b','owner':user},
+                'sender':user.copy(),'issue':{'user':user.copy(),'title':REQUEST_TITLE}}
+    def test_only_owner_exact_new_issue(self):
+        self.assertTrue(authorized_issue(self.event(),'a/b'))
+        for key,value in [('action','edited'),('sender',{'id':8,'type':'User'}),
+                          ('sender',{'id':7,'type':'Bot'})]:
+            e=self.event();e[key]=value
+            self.assertFalse(authorized_issue(e,'a/b'))
+        e=self.event();e['issue']['title']+=' extra'
+        self.assertFalse(authorized_issue(e,'a/b'))
+        self.assertFalse(authorized_issue(self.event(),'other/repo'))
+        self.assertFalse(authorized_issue({},'a/b'))
+
+    @patch('surge.operational_recovery.subprocess.run')
+    def test_owner_dispatch_and_reject_untrusted(self,run):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'event.json'
+            p.write_text(json.dumps(self.event()))
+            env={'GITHUB_REF':'refs/heads/main','GITHUB_EVENT_NAME':'issues','GITHUB_EVENT_PATH':str(p)}
+            with patch.dict(os.environ,env):
+                result={'decision':'dispatch_recovery','branch':'main','dispatch_requested':False}
+                dispatch('a/b',result)
+                self.assertTrue(result['dispatch_requested'])
+                run.assert_called_once()
+                run.reset_mock()
+                dispatch('a/b',{'decision':'collector_active'})
+                e=self.event();e['sender']['id']=8;p.write_text(json.dumps(e))
+                with self.assertRaises(ValueError):dispatch('a/b',result)
+                run.assert_not_called()
