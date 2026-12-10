@@ -72,10 +72,33 @@ def plan(repo):
                        'A dispatch is a request, not evidence that fresh data was produced.',
                        'Collector concurrency and execution-time freshness guard handle races.']}
 
+REQUEST_TITLE='[surge] refresh production report'
+
+def authorized_issue(event,repo):
+    """Only a newly opened issue from this personal repo owner, exact command."""
+    try:
+        repository=event['repository']
+        issue=event['issue']
+        owner=repository['owner']
+        sender=event['sender']
+        return (event['action']=='opened' and repository['full_name']==repo
+                and owner['type']=='User' and type(owner['id']) is int
+                and sender['id']==owner['id']==issue['user']['id']
+                and sender['type']=='User' and issue['title']==REQUEST_TITLE
+                and 'pull_request' not in issue)
+    except (KeyError,TypeError,AttributeError):
+        return False
+
 def dispatch(repo,result):
     if result['decision']!='dispatch_recovery':return
-    if os.environ.get('GITHUB_REF')!='refs/heads/'+result['branch'] or os.environ.get('GITHUB_EVENT_NAME') not in ('schedule','workflow_dispatch'):
-        raise ValueError('Recovery dispatch requires scheduled/manual default branch')
+    event=os.environ.get('GITHUB_EVENT_NAME')
+    permitted=event in ('schedule','workflow_dispatch')
+    if event=='issues':
+        event_path=os.environ.get('GITHUB_EVENT_PATH')
+        if event_path:
+            permitted=authorized_issue(json.loads(Path(event_path).read_text()),repo)
+    if os.environ.get('GITHUB_REF')!='refs/heads/'+result['branch'] or not permitted:
+        raise ValueError('Recovery dispatch requires trusted default branch event')
     payload={'ref':result['branch'],'inputs':{'recovery_scan':'true','backtest_markets':''}}
     # Never retry a POST with an ambiguous response: it might have succeeded.
     subprocess.run(['gh','api','--method','POST',f'repos/{repo}/actions/workflows/collect.yml/dispatches','--input','-'],
