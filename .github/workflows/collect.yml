@@ -190,7 +190,8 @@ jobs:
           fi
       - name: Collect and score
         id: legacy
-        if: ${{ !cancelled() }}
+        # Do not start a second API scan after the primary collector fails.
+        if: ${{ !cancelled() && steps.surge.outcome == 'success' }}
         run: python collect.py
       - name: Publish fresh Euler report
         if: ${{ !cancelled() && steps.legacy.outcome == 'success' && github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
