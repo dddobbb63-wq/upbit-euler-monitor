@@ -20,6 +20,7 @@ class FastReceiptHandoff(unittest.TestCase):
         with self.assertRaises(ValueError):validate(s,p,T+55,T+60)
     def test_partial_capture(self):
         s=fixture();s['records']['NEW']={'market':'KRW-NEW','status':'deadline'}
+        s['calls']-=1
         p=predict(s,T+50)
         with self.assertRaises(ValueError):validate(s,p,T+55,T+60)
     def test_zero_alerts_not_missing(self):
