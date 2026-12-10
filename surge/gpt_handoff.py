@@ -71,7 +71,7 @@ def build(report,now,source_ref=None,source_sha256=None):
         reasons.append('ticker_error')
     if report['api_errors']:
         reasons.append('api_errors_present')
-    if not source_ref:
+    if not isinstance(source_ref,str) or not re.fullmatch(r'[0-9a-f]{40}',source_ref):
         reasons.append('publication_ref_unverified')
     groups={}
     exclusions={}
@@ -91,7 +91,7 @@ def build(report,now,source_ref=None,source_sha256=None):
             'status':'model_ready' if actionable else 'hold',
             'hold_reasons':reasons,'refresh_needed':bool(reasons),
             'source_signal_count':s,'current_signal_count':s if actionable else None,
-            'signals':[compact(r) for r in signals if r['market'] not in EXCLUDED] if actionable else [],
+            'signals':[compact(r) for r in signals] if actionable else [],
             'watch_rankings':groups if actionable else {},
             'historical_watch_rankings':{} if actionable else groups,
             'excluded_from_altcoin_display':exclusions,
