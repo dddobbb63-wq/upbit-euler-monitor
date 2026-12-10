@@ -187,7 +187,14 @@ jobs:
           published="$(python -m surge.report_publish surge --branch "$GITHUB_REF_NAME")"
           if [ -n "$published" ]; then
             python -m surge.archive record --source git_push --reference "$published"
+            echo "report_commit=$published" >> "$GITHUB_OUTPUT"
           fi
+      - name: Render model-first GPT handoff
+        if: steps.surge.outcome == 'success'
+        env:
+          SOURCE_REF: ${{ steps.publish.outputs.report_commit }}
+        run: |
+          python -m surge.gpt_handoff --source output/surge_latest.json --source-ref "$SOURCE_REF" --output output/gpt_handoff.json
       - name: Collect and score
         id: legacy
         if: ${{ !cancelled() }}
