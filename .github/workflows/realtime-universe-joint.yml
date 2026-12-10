@@ -1,0 +1,113 @@
+name: Whole universe joint pipeline
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  pull_request:
+    paths:
+      - 'surge/realtime_universe_joint.py'
+      - 'surge/realtime_universe_intent.py'
+      - 'surge/realtime_chain_context.py'
+      - 'surge/realtime_supervisor.py'
+      - 'tests/test_realtime_supervisor.py'
+      - 'tests/test_realtime_universe_intent.py'
+      - 'surge/orderbook_research.py'
+      - 'surge/realtime_reconcile.py'
+      - 'tests/test_realtime_universe_joint.py'
+      - '.github/workflows/realtime-universe-joint.yml'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        type: string
+        default: '3000'
+      source_run:
+        description: Mature same-revision whole-universe intent run ID (empty captures)
+        type: string
+        default: ''
+      slot:
+        type: string
+        default: '0'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: whole-universe-joint
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_realtime*.py' -v
+  capture:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.source_run == '') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install websockets==15.0.1
+      - run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then SLOT=$(( $(date +%s) / 21600 )); fi
+          python -m surge.realtime_universe_joint --seconds "$SECONDS_ARG" --slot "$SLOT" --limit "$LIMIT" --output universe-joint
+        env:
+          SECONDS_ARG: ${{ github.event_name == 'pull_request' && '120' || github.event_name == 'schedule' && '3000' || inputs.seconds }}
+          SLOT: ${{ github.event_name == 'pull_request' && '0' || github.event_name == 'schedule' && '0' || inputs.slot }}
+          LIMIT: ${{ github.event_name == 'pull_request' && '8' || '24' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: universe-joint-${{ github.run_id }}
+          path: |
+            universe-joint/summary.json
+            universe-joint/report.json
+            universe-joint/heartbeat.json
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Freeze prospective intent
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        run: python -m surge.realtime_universe_intent --report universe-joint/report.json --output whole-intent
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        with:
+          name: whole-intent-${{ github.run_id }}-1
+          path: |
+            whole-intent/snapshot.json
+            whole-intent/prediction.json
+          retention-days: 90
+          if-no-files-found: error
+  grade:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.source_run != '')
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            python -m surge.realtime_universe_intent --auto-grade --output whole-grade
+          else
+            python -m surge.realtime_universe_intent --source-run "$SOURCE_RUN" --output whole-grade
+          fi
+        env:
+          SOURCE_RUN: ${{ inputs.source_run }}
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whole-grade-${{ github.run_id }}
+          path: whole-grade/
+          retention-days: 90

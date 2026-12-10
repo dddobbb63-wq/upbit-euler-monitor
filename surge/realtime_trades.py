@@ -111,7 +111,17 @@ def metrics(minutes, end, width, min_value=1000000):
             'previous_value_krw':b[0],'previous2_value_krw':c[0]}
 
 
-def report(tape, markets, session, first, last, decision):
+def sparse_screen(minutes,end,width):
+    # Observed-only lower bounds for prioritizing REST requests, never a flow flag.
+    recent=[minutes[t] for t in range(end-width*MINUTE,end,MINUTE) if t in minutes and minutes[t][4]<=MAX_LAG]
+    value=sum(r[0] for r in recent);buy=sum(r[1] for r in recent);count=sum(r[2] for r in recent)
+    return {'observed_minutes':len(recent),'turnover_krw':value,'buy_share':buy/value if value else None,
+            'cvd_krw':2*buy-value,'trade_count':count,'complete':len(recent)==width}
+
+
+def report(tape, markets, session, first, last, decision, *, widths=(1,3,5)):
+    if not widths or len(set(widths))!=len(widths) or any(w not in (1,3,5,15) for w in widths):
+        raise ValueError('Invalid window widths')
     # Use only fully elapsed minutes within the last uninterrupted observed session.
     end = min(last, decision-MAX_LAG)//MINUTE*MINUTE
     start = max((first+MINUTE-1)//MINUTE*MINUTE, end-105*MINUTE)
@@ -119,7 +129,8 @@ def report(tape, markets, session, first, last, decision):
     if start < end:
         for m,t,value,buy,count,buy_count,lag in tape.minute_rows(session,start,end,decision):
             buckets[m][t] = (value,buy,count,buy_count,lag)
-    rows = [{'market':m,'windows':{str(w):metrics(buckets[m],end,w) for w in (1,3,5)}}
+    rows = [{'market':m,'windows':{str(w):metrics(buckets[m],end,w) for w in widths},
+             'sparse_screen':{str(w):sparse_screen(buckets[m],end,w) for w in (1,3)}}
             for m in sorted(markets)]
     return {'mode':'research_only', 'status':'observed_unreconciled',
             'decision_at_ms':decision,'closed_end_ms':end,

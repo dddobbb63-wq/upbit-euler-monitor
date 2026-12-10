@@ -35,3 +35,11 @@ class RecoveryTests(unittest.TestCase):
         run.reset_mock()
         dispatch('a/b',{'decision':'cooldown'})
         run.assert_not_called()
+
+    def test_known_no_trade_never_suppresses_age_recovery(self):
+        from surge.shadow_quality import recovery_needed
+        r={'market_count':304,'fresh_h1_count':277}
+        d={**r,'known_latest_hour_count':304}
+        self.assertFalse(recovery_needed(r,100,d))
+        self.assertTrue(recovery_needed(r,4500,d))
+        with self.assertRaises(ValueError):recovery_needed(r,100,dict(d,market_count=305))

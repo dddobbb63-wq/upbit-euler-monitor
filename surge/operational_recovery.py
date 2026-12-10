@@ -11,7 +11,8 @@ import time
 from surge.operational_health import MAX_AGE,ts
 from surge.shadow_auto_eval import api
 from surge.ml_logistic import write
-from surge.shadow_quality import recovery_needed
+from surge.shadow_quality import recovery_needed,coverage_details
+from surge.operational_integrity import publication_integrity
 
 COOLDOWN=60*60
 ACTIVE_STATES=('queued','in_progress','requested','waiting','pending')
@@ -40,6 +41,11 @@ def snapshot(repo,branch):
     raw=api(f'repos/{repo}/contents/output/surge_latest.json?ref={ref}',raw=True)
     return json.loads(raw),ref
 
+def verified_coverage(repo,report,ref,now):
+    rows=json.loads(api(f'repos/{repo}/contents/output/surge_all_scores.json?ref={ref}',raw=True))
+    if publication_integrity(report,rows,now)['status']!='consistent':return None
+    return coverage_details(rows,ts(report['as_of_utc']))
+
 def plan(repo):
     branch,repo_id=context(repo)
     endpoint=f'repos/{repo}/actions/workflows/collect.yml/runs?branch={branch}'
@@ -62,11 +68,13 @@ def plan(repo):
     last=max((ts(r['created_at']) for r in attempts),default=None)
     if last is not None and last>now:raise ValueError('Future run timestamp')
     age=report_age(report,now)
+    details=verified_coverage(repo,report,ref,now)
     return {'mode':'operational_recovery_only','branch':branch,'source_ref':ref,
         'checked_at_utc':datetime.fromtimestamp(now,timezone.utc).isoformat(),
         'report_as_of_utc':report['as_of_utc'],'candle_age_seconds':round(age,1),
         'active_run_counts':active,'last_attempt_age_seconds':round(now-last,1) if last is not None else None,
-        'decision':decide(age,any(active.values()),None if last is None else now-last,recovery_needed(report,age)),
+        'decision':decide(age,any(active.values()),None if last is None else now-last,recovery_needed(report,age,details)),
+        'coverage_details':details,
         'dispatch_requested':False,'cooldown_seconds':COOLDOWN,
         'limitations':['Same GitHub scheduler and API; not independent failover.',
                        'A dispatch is a request, not evidence that fresh data was produced.',
@@ -93,9 +101,11 @@ def main():
         if a.dispatch:p.error('Distinct modes')
         branch,_=context(repo)
         report,ref=snapshot(repo,branch)
-        age=report_age(report,time.time())
+        now=time.time()
+        age=report_age(report,now)
+        details=verified_coverage(repo,report,ref,now)
         result={'mode':'recovery_execution_guard','source_ref':ref,'candle_age_seconds':age,
-                'needed':recovery_needed(report,age)}
+                'needed':recovery_needed(report,age,details)}
     else:
         result=plan(repo)
         if a.dispatch:dispatch(repo,result)

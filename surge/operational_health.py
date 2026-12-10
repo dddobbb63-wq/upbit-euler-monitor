@@ -13,12 +13,13 @@ from surge.shadow_auto_eval import api
 
 MAX_AGE=90*60
 MAX_RUN_AGE=100*60
+MAX_ACTIVE_RUNTIME=20*60
 MIN_FRESH=.95
 
 def ts(s):
     return utc(s).timestamp()
 
-def diagnose(report,runs,now):
+def diagnose(report,runs,now,details=None):
     t=ts(report['as_of_utc']);a=ts(report['available_at_utc'])
     total=report['market_count'];fresh=report['fresh_h1_count']
     if not t<=a<=now or t%3600 or type(total)!=int or type(fresh)!=int or not 0<=fresh<=total or total<=0:
@@ -26,15 +27,28 @@ def diagnose(report,runs,now):
     stale=now-t>MAX_AGE
     findings=[]
     if stale:findings.append('stale_report')
-    if fresh/total<MIN_FRESH:findings.append('low_candle_coverage')
+    if details is not None and (details['market_count']!=total or details['fresh_h1_count']!=fresh):
+        raise ValueError('Coverage mismatch')
+    known=details['known_latest_hour_count'] if details is not None else fresh
+    if known/total<MIN_FRESH:findings.append('low_candle_coverage')
+    if details is not None and fresh/total<MIN_FRESH and known/total>=MIN_FRESH:
+        findings.append('low_trading_activity')
     ordered=sorted(runs,key=lambda r:ts(r['created_at']),reverse=True)
     latest=ordered[0] if ordered else None
     scheduled=[r for r in ordered if r['event']=='schedule']
     if not scheduled or now-ts(scheduled[0]['created_at'])>MAX_RUN_AGE:
         findings.append('scheduled_run_absent_or_delayed')
+    timing=None
     if latest:
+        created=ts(latest['created_at'])
+        started=ts(latest['run_started_at']) if latest.get('run_started_at') else None
+        if created>now or (started is not None and not created<=started<=now):
+            raise ValueError('Invalid run chronology')
+        timing={'queue_age_seconds':round(now-created,1) if started is None else round(started-created,1),
+                'active_runtime_seconds':round(now-started,1) if started is not None and latest['status']!='completed' else None,
+                'candle_to_run_start_seconds':round(started-t,1) if started is not None and started>=t else None}
         if latest['status']!='completed':
-            if now-ts(latest['created_at'])>MAX_RUN_AGE:findings.append('run_overdue')
+            if now-created>MAX_RUN_AGE or (started is not None and now-started>MAX_ACTIVE_RUNTIME):findings.append('run_overdue')
             else:findings.append('run_in_progress')
         elif latest['conclusion']!='success':
             findings.append('latest_run_unsuccessful')
@@ -48,14 +62,15 @@ def diagnose(report,runs,now):
                 findings.append('publication_not_confirmed')
             elif stale:
                 findings.append('stale_despite_successful_publish_step')
-    severe=set(findings)-{'run_in_progress'}
+    severe=set(findings)-{'run_in_progress','low_trading_activity'}
     return {'schema_version':1,'mode':'operational_health_only',
         'status':'degraded' if severe else 'healthy','findings':findings,
         'report_as_of_utc':report['as_of_utc'],'report_available_at_utc':report['available_at_utc'],
         'candle_age_seconds':round(now-t,1),'generation_lag_seconds':round(a-t,1),
         'market_count':total,'fresh_h1_count':fresh,'fresh_fraction':fresh/total,
+        'collector_timing':timing,'report_fresh':not stale,
         'latest_run':latest,'latest_schedule_created_at':scheduled[0]['created_at'] if scheduled else None,
-        'thresholds':{'max_candle_age_seconds':MAX_AGE,'max_run_age_seconds':MAX_RUN_AGE,'min_fresh_fraction':MIN_FRESH},
+        'thresholds':{'max_candle_age_seconds':MAX_AGE,'max_run_age_seconds':MAX_RUN_AGE,'max_active_runtime_seconds':MAX_ACTIVE_RUNTIME,'min_fresh_fraction':MIN_FRESH},
         'limitations':['Run creation time is not the intended cron time. Findings are diagnostics, not proof of cause.',
                        'A successful publication step does not prove a new report was pushed.',
                        'No automatic reruns, writes, or trading signal changes.']}
@@ -83,8 +98,12 @@ def collect(repo,now):
     from surge.operational_integrity import publication_integrity
     scores=api(f'repos/{repo}/contents/output/surge_all_scores.json?ref={ref}',raw=True)
     report=json.loads(raw)
-    result=diagnose(report,runs,now)
-    integrity=publication_integrity(report,json.loads(scores),now)
+    rows=json.loads(scores)
+    integrity=publication_integrity(report,rows,now)
+    from surge.shadow_quality import coverage_details
+    details=coverage_details(rows,ts(report['as_of_utc'])) if integrity['status']=='consistent' else None
+    result=diagnose(report,runs,now,details)
+    result['coverage_details']=details
     result['publication_integrity']=integrity
     result['scores_sha256']=sha256(scores).hexdigest()
     if integrity['status']!='consistent':

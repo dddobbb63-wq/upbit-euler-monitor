@@ -16,6 +16,37 @@ def coverage(rows):
           and not (r.get('data_quality') or {}).get('h1',{}).get('api_error') for r in rows)
     return {'market_count':len(rows),'fresh_h1_count':n,'fresh_fraction':n/len(rows)}
 
+def coverage_details(rows,asof):
+    """Separate proven inactivity from unknown latest-hour data, without filling bars."""
+    from collections import Counter
+    from surge.market import iso
+    base=coverage(rows)
+    if len({r['market'] for r in rows})!=len(rows):raise ValueError('Duplicate markets')
+    latest=iso(asof-3600)
+    states={};flow=Counter()
+    for r in rows:
+        q=(r.get('data_quality') or {}).get('h1') or {}
+        if q.get('api_error'):state='api_error'
+        elif q.get('contiguous',0)>0:state='fresh_candle'
+        elif (q.get('contiguous')==0 and q.get('unverified_intervals')==0
+              and all(type(q.get(k)) is int and q[k]>=0 for k in ('expected','observed','no_trade_intervals'))
+              and q['expected']>0 and q['observed']+q['no_trade_intervals']==q['expected']
+              and q['no_trade_intervals']>0 and latest in q.get('recent_no_trade_utc',[])
+              and not any(i.get('parent')=='h1' or i.get('child')=='h1' for i in r.get('aggregate_mismatches',[]))):
+            state='known_no_trade'
+        else:state='unverified_latest_hour'
+        states[r['market']]=state
+        f=r.get('trade_flow') or {}
+        flow['verified' if f.get('status')=='verified' else str(f.get('reason') or 'unknown')]+=1
+    counts=Counter(states.values())
+    known=counts['fresh_candle']+counts['known_no_trade']
+    return {**base,'known_no_trade_count':counts['known_no_trade'],
+            'known_latest_hour_count':known,'known_latest_hour_fraction':known/len(rows),
+            'unknown_latest_hour_count':len(rows)-known,'states':dict(counts),
+            'nonfresh_markets':{m:s for m,s in states.items() if s!='fresh_candle'},
+            'trade_flow_reasons':dict(flow),
+            'limitations':'Archive coverage evidence only; known inactivity is not a usable candle or verified trade flow.'}
+
 def quality(rows,asof,now):
     q=coverage(rows)
     reasons=[]
@@ -25,9 +56,12 @@ def quality(rows,asof,now):
     q.update(reasons=reasons,candle_age_seconds=now-asof,within_30m=now-asof<=1800)
     return q
 
-def recovery_needed(report,age):
+def recovery_needed(report,age,details=None):
     n=report.get('market_count');f=report.get('fresh_h1_count')
     if type(n)!=int or type(f)!=int or not 0<=f<=n or n<=0:raise ValueError('Invalid report coverage')
+    if details is not None:
+        if details['market_count']!=n or details['fresh_h1_count']!=f:raise ValueError('Coverage mismatch')
+        f=details['known_latest_hour_count']
     return age>=RECOVERY_AGE or f/n<MIN_COVERAGE
 
 def phase(row):

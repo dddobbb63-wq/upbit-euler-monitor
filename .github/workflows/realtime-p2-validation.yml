@@ -1,0 +1,63 @@
+name: P2 overseas and finalized wallet validation
+on:
+  pull_request:
+    paths:
+      - 'surge/realtime_rotation.py'
+      - 'surge/realtime_chain_context.py'
+      - 'tests/test_realtime_hardening.py'
+      - '.github/workflows/realtime-p2-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: realtime-p2-validation
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_realtime_hardening.py' -v
+      - name: Bounded live source probe
+        run: |
+          python - <<'PY'
+          import json,time
+          from pathlib import Path
+          from concurrent.futures import ThreadPoolExecutor
+          from surge.realtime_rotation import external,external_flags
+          from surge.realtime_chain_context import fetch_context,context
+          from surge.cross_venue import STEP
+          markets=['KRW-BTC','KRW-ETH','KRW-LINK']
+          cutoff=int(time.time())//STEP*STEP
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              future=pool.submit(fetch_context,markets)
+              ext=external(markets,cutoff)
+              chain=future.result()
+          now=time.time()
+          flags={m:external_flags(ext,m,now) for m in markets}
+          ctx=context(chain,'KRW-LINK',cutoff,now)
+          result={'mode':'p2_source_validation_only','cutoff':cutoff,'calls':ext['calls'],
+                  'planned_requests':ext['planned_requests'],
+                  'source_status':{m:{v:r['status'] for v,r in row.items()} for m,row in ext['rows'].items()},
+                  'known_signed':sum(r['binance'] is not None for r in flags.values()),
+                  'known_coinbase_unsigned':sum(r['coinbase'] is not None for r in flags.values()),
+                  'chain_status':ctx['status'],'promotion_allowed':False}
+          result['passed']=result['known_signed']>=1 and ctx['status']=='partial_tagged_scope'
+          Path('p2-validation.json').write_text(json.dumps(result,allow_nan=False))
+          print('P2_VALIDATION '+json.dumps(result),flush=True)
+          if not result['passed']:raise RuntimeError('Signed or finalized source unavailable; see probe report')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p2-source-validation-${{ github.run_id }}
+          path: p2-validation.json
+          if-no-files-found: warn
+          retention-days: 14
