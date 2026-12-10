@@ -1,6 +1,7 @@
 """Public Upbit data, exchange calendar, and gap-aware candle storage."""
 
 import json
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -17,6 +18,20 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 UTC = timezone.utc
+LOG = logging.getLogger(__name__)
+
+
+def api_error_kind(error):
+    if isinstance(error, HTTPError):
+        return f'http_{error.code}'
+    reason = error.reason if isinstance(error, URLError) else error
+    if isinstance(reason, socket.gaierror):
+        return 'dns_temporary' if reason.errno == socket.EAI_AGAIN else 'dns_failure'
+    if isinstance(reason, TimeoutError):
+        return 'timeout'
+    if isinstance(reason, ValueError):
+        return 'invalid_payload'
+    return 'transport_error'
 
 
 def utc(value):
@@ -113,6 +128,7 @@ class Upbit:
         request = Request(url, headers={'Accept': 'application/json', 'User-Agent': 'SurgeMonitor/2.0'})
         for attempt in range(4):
             self.acquire()
+            started = time.monotonic()
             try:
                 with urlopen(request, timeout=12) as response:
                     remaining = response.headers.get('Remaining-Req', '')
@@ -123,6 +139,9 @@ class Upbit:
                         raise ValueError('Expected an array from Upbit')
                     return result
             except HTTPError as error:
+                LOG.warning('upbit_request_failed endpoint=%s kind=%s attempt=%d elapsed_ms=%.0f remaining=%s',
+                            path, api_error_kind(error), attempt + 1,
+                            (time.monotonic() - started) * 1000, error.headers.get('Remaining-Req', 'unknown'))
                 if error.code in (403, 418, 451):
                     with self.lock:
                         self.halted = True
@@ -143,15 +162,28 @@ class Upbit:
                             self.halt_reason = 'Upbit Retry-After exceeds bounded run budget'
                         raise Blocked(self.halt_reason) from error
                     self.defer(max(2, delay))
+                    if attempt == 3:
+                        with self.lock:
+                            self.halted = True
+                            self.halt_reason = 'Upbit HTTP 429 retry budget exhausted; run halted'
+                        raise Blocked(self.halt_reason) from error
                 elif error.code < 500:
                     raise
                 last = error
             except (OSError, ValueError) as error:
+                kind = api_error_kind(error)
+                LOG.warning('upbit_request_failed endpoint=%s kind=%s attempt=%d elapsed_ms=%.0f',
+                            path, kind, attempt + 1, (time.monotonic() - started) * 1000)
+                if kind == 'dns_failure':
+                    with self.lock:
+                        self.halted = True
+                        self.halt_reason = f'Upbit {kind}; run halted'
+                    raise Blocked(self.halt_reason) from error
                 last = error
             if attempt < 3:
                 time.sleep(2 ** attempt)
         failure = TransientFetch if retryable_transport(last) else RuntimeError
-        raise failure(f'{path} retries exhausted: {last}') from last
+        raise failure(f'{path} retries exhausted ({api_error_kind(last)}): {last}') from last
 
     def markets(self):
         return {
