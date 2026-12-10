@@ -141,14 +141,14 @@ class Upbit:
             except HTTPError as error:
                 LOG.warning('upbit_request_failed endpoint=%s kind=%s attempt=%d elapsed_ms=%.0f remaining=%s',
                             path, api_error_kind(error), attempt + 1,
-                            (time.monotonic() - started) * 1000, error.headers.get('Remaining-Req', 'unknown'))
+                            (time.monotonic() - started) * 1000, (error.headers or {}).get('Remaining-Req', 'unknown'))
                 if error.code in (403, 418, 451):
                     with self.lock:
                         self.halted = True
                         self.halt_reason = f'Upbit HTTP {error.code}; run halted'
                     raise Blocked(self.halt_reason) from error
                 if error.code == 429:
-                    retry = error.headers.get('Retry-After', '2')
+                    retry = (error.headers or {}).get('Retry-After', '2')
                     try:
                         delay = float(retry)
                     except ValueError:
