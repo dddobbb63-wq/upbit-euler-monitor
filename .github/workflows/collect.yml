@@ -215,6 +215,23 @@ jobs:
           path: output/
           retention-days: 3
           if-no-files-found: warn
+      - name: Capture model-selected external context after production publication
+        id: external_context
+        if: ${{ !cancelled() && steps.publish.outputs.report_commit != '' && github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          SOURCE_REF: ${{ steps.publish.outputs.report_commit }}
+        run: python -m surge.model_external_context --source-ref "$SOURCE_REF" --output research/model_external_context.json
+      - name: Retain linked external context separately
+        if: steps.external_context.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-external-context-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/model_external_context.json
+          retention-days: 30
+          if-no-files-found: error
       - name: Record artifact publication for this branch
         if: ${{ !cancelled() && steps.surge.outcome == 'success' && steps.reports.outputs.artifact-id != '' && (github.event_name == 'pull_request' || github.ref_name != github.event.repository.default_branch) }}
         env:
