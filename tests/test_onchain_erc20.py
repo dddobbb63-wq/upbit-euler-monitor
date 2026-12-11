@@ -43,6 +43,12 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(r['end_block']-r['start_block']+1,BLOCKS)
         self.assertEqual(r['events'],[])
         self.assertIsNone(r['summary']['LINK']['exchange_netflow'])
+    def test_selected_contract_scope(self):
+        scope={'LINK':TOKENS['LINK']}
+        r=collect(FakeClient(),block_count=3,contracts=scope)
+        self.assertEqual(set(r['summary']),{'LINK'})
+        self.assertEqual(len(r['headers']),3)
+        with self.assertRaises(ValueError):collect(FakeClient(),contracts={})
     def test_quantity_and_padding(self):
         for v in ('0x01','0x','1'):
             with self.assertRaises(ValueError):quantity(v)

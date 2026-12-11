@@ -52,7 +52,7 @@ jobs:
           python-version: '3.11'
       - env:
           DOMESTIC_FAST_VALIDATE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
-          DOMESTIC_FAST_ALIGN_NEXT: ${{ github.event_name == 'workflow_dispatch' && inputs.align_next && '1' || '0' }}
+          DOMESTIC_FAST_ALIGN_NEXT: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.align_next)) && '1' || '0' }}
         run: python -m research.domestic_fast
       - uses: actions/upload-artifact@v4
         if: always()

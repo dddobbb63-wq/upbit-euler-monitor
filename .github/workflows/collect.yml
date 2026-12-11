@@ -195,6 +195,13 @@ jobs:
           SOURCE_REF: ${{ steps.publish.outputs.report_commit }}
         run: |
           python -m surge.gpt_handoff --source output/surge_latest.json --source-ref "$SOURCE_REF" --output output/gpt_handoff.json
+      - name: Capture model-selected cross-venue and finalized chain context
+        if: steps.surge.outcome == 'success' && steps.publish.outputs.report_commit != '' && github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          MODEL_SOURCE_REF: ${{ steps.publish.outputs.report_commit }}
+        run: python -m surge.model_external_context --output output/model_external_context.json
       - name: Collect and score
         id: legacy
         # Do not start a second API scan after the primary collector fails.

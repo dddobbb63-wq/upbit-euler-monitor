@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
+import os
+import re
 from pathlib import Path
 import time
 from urllib.error import HTTPError
@@ -11,6 +13,9 @@ from urllib.error import HTTPError
 from surge import cross_venue as cv
 from surge import onchain_erc20 as chain
 from surge.operational_integrity import publication_integrity
+from research.expanded_chain import CONTRACTS
+from research.wallet_coverage import classify,expanded_registry
+from surge.gpt_handoff import EXCLUDED
 
 VENUES=('bithumb','binance','coinbase')
 MAX_ASSETS=3
@@ -32,7 +37,9 @@ def plan(report,rows,now):
     if report['api_errors']:reasons.append('api_errors')
     ranks=report['forecast_watch']['rankings'][TARGET]
     selected=[]
-    for rank,r in enumerate(ranks[:MAX_ASSETS],1):
+    for rank,r in enumerate(ranks,1):
+        if r['market'] in EXCLUDED:continue
+        if len(selected)>=MAX_ASSETS:break
         market=r['market']
         if not isinstance(market,str) or not market.startswith('KRW-'):
             raise ValueError('Invalid market')
@@ -53,9 +60,10 @@ def capture(report,rows,clock=time.time,sleep=time.sleep,fetch=cv.fetch,chain_fe
         result['generated_at_utc']=cv.iso(clock());return result
     halted=set();chain_snapshot=None
     selected=p['selected']
-    if any(x['market'][4:] in chain.TOKENS for x in selected):
+    contracts={x['market'][4:]:CONTRACTS[x['market'][4:]] for x in selected if x['market'][4:] in CONTRACTS}
+    if contracts:
         try:
-            chain_snapshot=(chain_fetch or (lambda:chain.collect(chain.Client(),block_count=3)))()
+            chain_snapshot=(chain_fetch or (lambda:chain.collect(chain.Client(),block_count=12,contracts=contracts)))()
         except (OSError,RuntimeError,ValueError,KeyError,TypeError) as e:
             result['chain_error']=type(e).__name__
     for x in selected:
@@ -80,20 +88,29 @@ def capture(report,rows,clock=time.time,sleep=time.sleep,fetch=cv.fetch,chain_fe
             except (OSError,ValueError,KeyError,TypeError,IndexError,RuntimeError) as e:
                 data[venue]={**base,'status':'unavailable','reason':type(e).__name__}
             sleep(.25)
-        context={'status':'unmapped' if asset not in chain.TOKENS else 'unavailable','exchange_netflow':None}
-        if asset in chain.TOKENS and chain_snapshot is not None:
+        context={'status':'unmapped' if asset not in contracts else 'unavailable','exchange_netflow':None}
+        if asset in contracts and chain_snapshot is not None:
             try:
                 q=chain_snapshot
                 end=ts(q['end_utc']);receipt=ts(q['received_at_utc'])
                 token=q['summary'][asset]
                 if (q['mode']!='finalized_erc20_research_only' or q['chain_id']!=1 or q['source']!=chain.RPC
-                    or token['contract']!=chain.TOKENS[asset] or not end<=receipt<=clock()
+                    or token['contract']!=contracts[asset] or not end<=receipt<=clock()
                     or clock()-end>MAX_CHAIN_AGE or clock()-receipt>MAX_CONTEXT_AGE):
                     raise ValueError('Invalid or stale finalized context')
                 context={'status':'gross_activity_only','source':chain.RPC,'contract':token['contract'],
                          'end_utc':q['end_utc'],'received_at_utc':q['received_at_utc'],
                          'counts':token['counts'],'gross_amount_raw_by_kind':token['gross_amount_raw_by_kind'],
-                         'exchange_netflow':None,'direction':'unknown'}
+                         'exchange_netflow':None,'direction':'unknown',
+                         'explorer_url':'https://etherscan.io/token/'+token['contract'],
+                         'window_start_utc':q.get('start_utc'),
+                         'tagged_boundary_activity':None}
+                if isinstance(q.get('events'),list):
+                    events=[e for e in q['events'] if e['contract']==contracts[asset]]
+                    tagged=classify(events,expanded_registry())
+                    context['tagged_boundary_activity']={'status':'partial_public_tags_only',
+                        'event_classes':tagged['event_classes'],
+                        'flows':{v:{k:z for k,z in f.items() if k!='net_raw'} for v,f in tagged['flows'].items()}}
             except (KeyError,ValueError,TypeError,AttributeError):
                 context['status']='invalid_or_stale'
         result['rows'].append({**x,'venues':data,'chain':context})
@@ -116,6 +133,9 @@ def main():
     a=p.parse_args()
     r,s=a.report.read_bytes(),a.scores.read_bytes()
     out=capture(json.loads(r),json.loads(s))
+    ref=os.environ.get('MODEL_SOURCE_REF')
+    if ref is not None and not re.fullmatch(r'[0-9a-f]{40}',ref):raise ValueError('Invalid publication reference')
+    out['source_ref']=ref
     out['source_report_sha256']=hashlib.sha256(r).hexdigest()
     out['source_scores_sha256']=hashlib.sha256(s).hexdigest()
     a.output.parent.mkdir(parents=True,exist_ok=True)
