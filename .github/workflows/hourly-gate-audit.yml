@@ -1,0 +1,27 @@
+name: Hourly gate audit regression
+on:
+  pull_request:
+    paths:
+      - 'research/hourly_gate_audit.py'
+      - 'research/test_hourly_gate_audit.py'
+      - '.github/workflows/hourly-gate-audit.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_hourly_gate_audit -v
+      - run: python -m research.hourly_gate_audit output/surge_all_scores.json > gate-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hourly-gate-audit
+          path: gate-audit.json
+          retention-days: 30
