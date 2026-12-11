@@ -14,6 +14,7 @@ from surge.ml_logistic import write
 from surge.shadow_quality import recovery_needed
 
 COOLDOWN=60*60
+SCHEDULE_GRACE=15*60
 ACTIVE_STATES=('queued','in_progress','requested','waiting','pending')
 COLLECT='.github/workflows/collect.yml'
 
@@ -23,10 +24,11 @@ def report_age(report,now):
         raise ValueError('Invalid production chronology')
     return now-t
 
-def decide(age,active,latest_attempt_age,needed=None):
+def decide(age,active,latest_attempt_age,needed=None,latest_scheduled_age=None):
     if not (age>MAX_AGE if needed is None else needed):return 'fresh_enough'
     if active:return 'collector_active'
     if latest_attempt_age is not None and latest_attempt_age<COOLDOWN:return 'cooldown'
+    if latest_scheduled_age is not None and latest_scheduled_age<SCHEDULE_GRACE:return 'scheduled_grace'
     return 'dispatch_recovery'
 
 def context(repo):
@@ -61,12 +63,17 @@ def plan(repo):
         raise ValueError('Unable to establish production cooldown')
     last=max((ts(r['created_at']) for r in attempts),default=None)
     if last is not None and last>now:raise ValueError('Future run timestamp')
+    last_dispatch=max((ts(r['created_at']) for r in attempts if r['event']=='workflow_dispatch'),default=None)
+    last_schedule=max((ts(r['created_at']) for r in attempts if r['event']=='schedule'),default=None)
     age=report_age(report,now)
     return {'mode':'operational_recovery_only','branch':branch,'source_ref':ref,
         'checked_at_utc':datetime.fromtimestamp(now,timezone.utc).isoformat(),
         'report_as_of_utc':report['as_of_utc'],'candle_age_seconds':round(age,1),
         'active_run_counts':active,'last_attempt_age_seconds':round(now-last,1) if last is not None else None,
-        'decision':decide(age,any(active.values()),None if last is None else now-last,recovery_needed(report,age)),
+        'last_dispatch_age_seconds':None if last_dispatch is None else round(now-last_dispatch,1),
+        'last_schedule_age_seconds':None if last_schedule is None else round(now-last_schedule,1),
+        'scheduled_grace_seconds':SCHEDULE_GRACE,
+        'decision':decide(age,any(active.values()),None if last_dispatch is None else now-last_dispatch,recovery_needed(report,age),None if last_schedule is None else now-last_schedule),
         'dispatch_requested':False,'cooldown_seconds':COOLDOWN,
         'limitations':['Same GitHub scheduler and API; not independent failover.',
                        'A dispatch is a request, not evidence that fresh data was produced.',

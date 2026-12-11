@@ -11,6 +11,13 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(decide(MAX_AGE+1,True,None),'collector_active')
         self.assertEqual(decide(MAX_AGE+1,False,COOLDOWN-1),'cooldown')
         self.assertEqual(decide(MAX_AGE+1,False,COOLDOWN),'dispatch_recovery')
+    def test_schedule_grace_does_not_block_for_an_hour(self):
+        from surge.operational_recovery import SCHEDULE_GRACE
+        self.assertEqual(decide(MAX_AGE+1,False,None,True,SCHEDULE_GRACE-1),'scheduled_grace')
+        self.assertEqual(decide(MAX_AGE+1,False,None,True,SCHEDULE_GRACE),'dispatch_recovery')
+        self.assertEqual(decide(MAX_AGE+1,False,COOLDOWN-1,True,SCHEDULE_GRACE),'cooldown')
+        self.assertEqual(decide(MAX_AGE+1,True,None,True,SCHEDULE_GRACE),'collector_active')
+        self.assertEqual(decide(100,False,None,False,SCHEDULE_GRACE),'fresh_enough')
     def test_early_or_low_coverage_recovery(self):
         self.assertEqual(decide(100,False,None,True),'dispatch_recovery')
         self.assertEqual(decide(100,True,None,True),'collector_active')
