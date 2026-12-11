@@ -17,6 +17,7 @@ from surge.shadow_auto_eval import api,artifacts,download,members
 from surge.market import utc
 from research.domestic_fast import predict,RULES,MODE,MAX_LAG,ERRORS
 from research.wallet_reaction import reactions,HORIZONS
+from research.domestic_miss_ledger import audit as miss_audit
 from research.universe_research import predict as combined_predict
 from research.universe_research_grade import verify_code
 
@@ -74,7 +75,7 @@ def grade(p,pub,now,combined=None,combined_pub=None,fetch=fetch_pair,sleep=time.
             finally:sleep(.25)
         outcomes[a]=reactions(b,entry)
     return {"entry":entry,"calls":calls,"halted":halt,"metrics":compare(p,outcomes,combined),
-            "outcomes":outcomes,"promotion_allowed":False}
+            "outcomes":outcomes,"miss_attribution":miss_audit(p,outcomes),"promotion_allowed":False}
 
 def trusted(r,rid,branch,path):
     return (r["conclusion"]=="success" and r["event"] in ("schedule","workflow_dispatch")
@@ -152,5 +153,5 @@ def main():
         if row["combined"] is not None:out["combined_comparison"]="matched_cutoff_common_entry"
         out.update(status="research_grade",run_id=row["run_id"],artifact_id=row["artifact_id"],grade=g)
     (root/"summary.json").write_text(json.dumps(out,allow_nan=False),encoding="utf-8")
-    print("DOMESTIC_GRADE "+json.dumps({**out,"grade":{k:v for k,v in out.get("grade",{}).items() if k!="outcomes"}},allow_nan=False),flush=True)
+    print("DOMESTIC_GRADE "+json.dumps({**out,"grade":{k:v for k,v in out.get("grade",{}).items() if k not in ("outcomes","miss_attribution")}},allow_nan=False),flush=True)
 if __name__=="__main__":main()

@@ -13,6 +13,8 @@ on:
     paths:
       - 'research/domestic_fast*.py'
       - 'research/test_domestic_fast.py'
+      - 'research/domestic_miss_ledger.py'
+      - 'research/test_domestic_miss_ledger.py'
       - '.github/workflows/domestic-fast.yml'
 permissions:
   contents: read
@@ -30,7 +32,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m unittest research.test_domestic_fast research.test_rpc_capability research.test_universe_research research.test_full_universe_monitor research.test_multichain_targeted research.test_multichain_sample research.test_marketwide_pilot research.test_adaptive_coverage research.test_identity_spot research.test_universe_discovery research.test_family_auto research.test_family_comparison research.test_wallet_reaction research.test_wallet_coverage research.test_wallet_spot_alignment research.test_coinbase_forward research.test_cross_oi_diagnostic research.test_aligned_coverage research.test_aligned_okx_history -v
+      - run: python -m unittest research.test_domestic_miss_ledger research.test_domestic_fast research.test_rpc_capability research.test_universe_research research.test_full_universe_monitor research.test_multichain_targeted research.test_multichain_sample research.test_marketwide_pilot research.test_adaptive_coverage research.test_identity_spot research.test_universe_discovery research.test_family_auto research.test_family_comparison research.test_wallet_reaction research.test_wallet_coverage research.test_wallet_spot_alignment research.test_coinbase_forward research.test_cross_oi_diagnostic research.test_aligned_coverage research.test_aligned_okx_history -v
       - run: python -m unittest discover -s research -p 'test_sparse*.py' -v
       - run: python -m unittest discover -s tests -p 'test_onchain*.py' -v
       - run: python -m unittest discover -s tests -p 'test_wallet_boundary.py' -v
