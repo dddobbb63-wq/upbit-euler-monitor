@@ -136,4 +136,38 @@ class DomesticFast(unittest.TestCase):
         delay=validation_delay(T+200)
         self.assertEqual(cutoff_at(T+200+delay),T+STEP)
         self.assertEqual(validation_delay(T+200+delay),0)
+    def test_scheduled_alignment_preserves_missed_cutoff(self):
+        from research.domestic_fast import capture_timing,timed_capture,validation_delay
+        # Pick a non-fixed cutoff whose successor is also non-fixed.
+        t=T
+        while t%21600==5700 or (t+STEP)%21600==5700:t+=STEP
+        now=[t+200]
+        def sleep(n):now[0]+=n
+        def capture(clock,sleep):
+            from research.domestic_fast import cutoff_at
+            return {"cutoff":cutoff_at(clock()),"capture_status":"received"}
+        self.assertEqual(capture_timing(now[0],False)["status"],"late_start")
+        s,timing=timed_capture(True,lambda:now[0],sleep,capture)
+        self.assertEqual(s["cutoff"],t+STEP)
+        self.assertEqual(timing["initial_cutoff"],t)
+        self.assertTrue(timing["missed_initial_cutoff"])
+        self.assertEqual(validation_delay(now[0]),0)
+    def test_fixed_cutoffs_never_relabelled(self):
+        from research.domestic_fast import capture_timing
+        fixed=T-T%21600+5700
+        for t in (fixed-STEP,fixed):
+            p=capture_timing(t+200,True)
+            self.assertEqual(p["status"],"late_start")
+            self.assertEqual(p["planned_cutoff"],t)
+            self.assertEqual(p["wait_seconds"],0)
+    def test_oversleep_does_not_capture_wrong_window(self):
+        from research.domestic_fast import timed_capture
+        t=T
+        while t%21600==5700 or (t+STEP)%21600==5700:t+=STEP
+        now=[t+200];calls=[]
+        def sleep(n):now[0]+=n+STEP
+        s,timing=timed_capture(True,lambda:now[0],sleep,lambda **k:calls.append(k))
+        self.assertEqual(s["capture_status"],"late_start")
+        self.assertEqual(s["calls"],0)
+        self.assertEqual(calls,[])
 if __name__=="__main__":unittest.main()
