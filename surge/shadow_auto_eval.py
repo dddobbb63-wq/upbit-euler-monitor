@@ -146,11 +146,15 @@ def main():
             from surge.shadow_miss_audit import review
             missed=[]
             mature=[v for v in eligible if v['receipt']['published_at']+4*HOUR<=cutoff]
-            for v in mature[-24:]:
+            from surge.frozen_hypothesis_comparison import select_audit_cohorts
+            for v in select_audit_cohorts(mature):
                 p=v['report'];raw=api(f"repos/{repo}/contents/output/surge_all_scores.json?ref={p['source_reference']}",raw=True)
                 if sha256(raw).hexdigest()!=p['source_sha256']:raise ValueError('Audit source checksum mismatch')
                 missed.append(review(Archive(db),p,v['receipt'],json.loads(raw),cutoff))
-            output['miss_audit']={'cohorts':missed,'mature_total':len(mature),'limit':24}
+            output['miss_audit']={'cohorts':missed,'mature_total':len(mature),'limit':24,'selection':'latest_12_then_distinct_prior_utc_days_then_fill'}
+            from surge.frozen_hypothesis_comparison import aggregate as aggregate_hypotheses
+            output['frozen_hypothesis_comparison']=aggregate_hypotheses(missed)
+            print('FROZEN_HYPOTHESIS_COMPARISON '+json.dumps(output['frozen_hypothesis_comparison'],allow_nan=False),flush=True)
             from surge.filter_outcomes import aggregate as filter_outcomes
             output['filter_outcomes']=filter_outcomes(missed)
             print('FILTER_OUTCOME_AUDIT '+json.dumps(output['filter_outcomes'],allow_nan=False),flush=True)
