@@ -151,6 +151,9 @@ def main():
                 if sha256(raw).hexdigest()!=p['source_sha256']:raise ValueError('Audit source checksum mismatch')
                 missed.append(review(Archive(db),p,v['receipt'],json.loads(raw),cutoff))
             output['miss_audit']={'cohorts':missed,'mature_total':len(mature),'limit':24}
+            from surge.frozen_hypothesis_comparison import aggregate as aggregate_hypotheses
+            output['frozen_hypothesis_comparison']=aggregate_hypotheses(missed)
+            print('FROZEN_HYPOTHESIS_COMPARISON '+json.dumps(output['frozen_hypothesis_comparison'],allow_nan=False),flush=True)
             from surge.filter_outcomes import aggregate as filter_outcomes
             output['filter_outcomes']=filter_outcomes(missed)
             print('FILTER_OUTCOME_AUDIT '+json.dumps(output['filter_outcomes'],allow_nan=False),flush=True)
