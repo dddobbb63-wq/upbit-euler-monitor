@@ -1,34 +1,34 @@
 # Surge V2.0
 
-- 완료 캔들 기준 2026-12-11T19:00:00+00:00
-- 신규 신호 0개 / 분석 대상 306개 / 적격 65개
+- 완료 캔들 기준 2026-12-11T20:00:00+00:00
+- 신규 신호 0개 / 분석 대상 306개 / 적격 57개
 
 | 종목 | Surge Score | 현재가 | 신호 | 상승 근거 | 위험 요인 |
 |---|---:|---:|---|---|---|
-| KRW-SENT | 35.32 | 34.7 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:bb_squeeze_release, h4:btc_outperformance | — |
-| KRW-SOON | 26.92 | 316.0 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:downtrend |
-| KRW-DOS | 25.53 | 76.6 | 관찰 | m15:btc_outperformance, h1:btc_outperformance, h4:rsi_bullish_divergence, h4:btc_outperformance | long_trend:insufficient |
-| KRW-PONS | 24.12 | 156.0 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:insufficient, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
-| KRW-USDT | 22.14 | 1354.0 | 관찰 | h4:bb_squeeze_release | — |
-| KRW-BERA | 20.21 | 88.1 | 관찰 | h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:bb_squeeze_release, h4:btc_outperformance | long_trend:downtrend |
-| KRW-PIEVERSE | 19.90 | 6230.0 | 관찰 | m15:bb_squeeze_release, h4:relative_volume, h4:bb_squeeze_release, h4:btc_outperformance | — |
-| KRW-TRUST | 19.57 | 108.0 | 관찰 | m15:bb_squeeze_release, h1:btc_outperformance, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-USDC | 19.43 | 1354.0 | 관찰 | h4:bb_squeeze_release | — |
-| KRW-MOVE | 18.96 | 4.97 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:breakout20, h4:bb_squeeze_release, h4:btc_outperformance | long_trend:downtrend |
-| KRW-CASHCAT | 18.75 | 66.0 | 관찰 | h4:btc_outperformance | long_trend:insufficient |
-| KRW-BCH | 18.01 | 256400.0 | 관찰 | h1:relative_volume, h1:btc_outperformance, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-CT | 15.76 | 194.0 | 관찰 | m15:btc_outperformance, h1:btc_outperformance | long_trend:insufficient |
-| KRW-PRL | 15.20 | 79.2 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:downtrend, trade_flow:missing |
-| KRW-XLM | 15.03 | 165.0 | 관찰 | m15:relative_volume, h4:relative_volume, h4:btc_outperformance | long_trend:downtrend, trade_flow:missing |
+| KRW-SENT | 31.80 | 34.3 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:bb_squeeze_release, h4:btc_outperformance | — |
+| KRW-DOS | 27.92 | 76.8 | 관찰 | h4:rsi_bullish_divergence, h4:btc_outperformance | long_trend:insufficient |
+| KRW-USDC | 25.35 | 1356.0 | 관찰 | h1:relative_volume, h4:bb_squeeze_release | — |
+| KRW-USDT | 25.02 | 1355.0 | 관찰 | h4:bb_squeeze_release | — |
+| KRW-PIEVERSE | 24.65 | 6225.0 | 관찰 | h1:btc_outperformance, h4:bb_squeeze_release, h4:btc_outperformance, h1:verified_trade_buy_pressure | — |
+| KRW-ERA | 23.97 | 63.7 | 관찰 | h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance | long_trend:downtrend |
+| KRW-PONS | 21.04 | 159.0 | 관찰 | h1:btc_outperformance, h4:btc_outperformance | long_trend:insufficient, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
+| KRW-SOON | 19.76 | 319.0 | 관찰 | h1:btc_outperformance, h4:btc_outperformance | long_trend:downtrend |
+| KRW-O | 18.37 | 911.0 | 관찰 | m15:btc_outperformance, h1:bb_squeeze_release, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:insufficient, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
+| KRW-AVAX | 17.73 | 7630.0 | 관찰 | m15:relative_volume | long_trend:downtrend |
+| KRW-CT | 17.59 | 193.0 | 관찰 | m15:btc_outperformance, h1:btc_outperformance, h4:btc_outperformance | long_trend:insufficient |
+| KRW-AXIS | 16.95 | 96.1 | 관찰 | h1:btc_outperformance, h4:btc_outperformance | long_trend:insufficient |
+| KRW-VANA | 16.26 | 833.0 | 관찰 | h1:btc_outperformance, h4:bb_squeeze_release, h4:btc_outperformance | long_trend:downtrend |
+| KRW-CASHCAT | 15.81 | 66.7 | 관찰 | m15:bb_squeeze_release | long_trend:insufficient, trade_flow:missing |
+| KRW-ONG | 14.63 | 71.1 | 관찰 | m15:bb_squeeze_release, h4:btc_outperformance | long_trend:downtrend, trade_flow:missing |
 
 ## 실험 관찰 순위
 
-- 4시간 +5% 후보 KRW-PONS, KRW-O, KRW-TRUST
-- 4시간 비용 차감 후 상승 후보 KRW-SENT, KRW-CT, KRW-PONS
-- 24시간 +10% 후보 KRW-SENT, KRW-PONS, KRW-DOT
-- 24시간 +20% 후보 KRW-PONS, KRW-SENT, KRW-CT
-- 24시간 +30% 후보 KRW-PONS, KRW-TRUST, KRW-SENT
-- 24시간 +50% 후보 KRW-PONS, KRW-TRUST, KRW-CASHCAT
+- 4시간 +5% 후보 KRW-PONS, KRW-AXIS, KRW-ERA
+- 4시간 비용 차감 후 상승 후보 KRW-SENT, KRW-PONS, KRW-CT
+- 24시간 +10% 후보 KRW-PONS, KRW-SENT, KRW-CT
+- 24시간 +20% 후보 KRW-PONS, KRW-SENT, KRW-AXIS
+- 24시간 +30% 후보 KRW-PONS, KRW-AXIS, KRW-SENT
+- 24시간 +50% 후보 KRW-PONS, KRW-AXIS, KRW-ERA
 - 장기 하락 후 급반등 후보 없음
 - 순위 점수는 검증 중인 우선순위입니다.
 
