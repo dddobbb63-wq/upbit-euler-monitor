@@ -3,7 +3,7 @@ import math
 from surge.market import utc
 
 MIN_COVERAGE=.95
-RECOVERY_AGE=75*60
+RECOVERY_AGE=70*60  # 10-minute grace after the next hourly cutoff
 PRICE_DRIFT=.03
 MAX_TICK_AGE=120
 
@@ -28,7 +28,8 @@ def quality(rows,asof,now):
 def recovery_needed(report,age):
     n=report.get('market_count');f=report.get('fresh_h1_count')
     if type(n)!=int or type(f)!=int or not 0<=f<=n or n<=0:raise ValueError('Invalid report coverage')
-    return age>=RECOVERY_AGE or f/n<MIN_COVERAGE
+    return (age>=RECOVERY_AGE or f/n<MIN_COVERAGE
+            or bool(report.get('ticker_error')) or bool(report.get('api_errors')))
 
 def phase(row):
     """Transparent, uncalibrated flags from the original snapshot only."""

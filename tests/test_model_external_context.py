@@ -49,6 +49,10 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(x['status'],'gross_activity_only')
         self.assertIsNone(x['exchange_netflow'])
         self.assertEqual(x['direction'],'unknown')
+    @patch.object(m,'publication_integrity',return_value={'findings':[]})
+    def test_excluded_reference_preserves_source_rank(self,integrity):
+        r=m.plan(fixture(('KRW-USDT','KRW-LINK','KRW-ENS')),[],NOW)
+        self.assertEqual([(x['market'],x['source_rank']) for x in r['selected']],[('KRW-LINK',2),('KRW-ENS',3)])
     @patch.object(m,'publication_integrity',return_value={'findings':['mixed_publication_timestamps']})
     def test_integrity_failure_blocks(self,integrity):
         r=m.capture(fixture(),[],clock=lambda:NOW,fetch=Mock())

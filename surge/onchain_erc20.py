@@ -67,10 +67,10 @@ def header(raw):
     return {'number':quantity(raw['number']),'hash':fixed_hex(raw['hash'],64),
             'parent':fixed_hex(raw['parentHash'],64),'timestamp':quantity(raw['timestamp'])}
 
-def parse_log(row,start,end,headers):
+def parse_log(row,start,end,headers,contracts=None):
     if row.get('removed') is not False:raise ValueError('Removed or unconfirmed log')
     token=fixed_hex(row['address'],40)
-    if token not in TOKENS.values():raise ValueError('Unexpected token')
+    if token not in (TOKENS if contracts is None else contracts).values():raise ValueError('Unexpected token')
     n=quantity(row['blockNumber'])
     if not start<=n<=end or n not in headers:raise ValueError('Out-of-range log')
     block_hash=fixed_hex(row['blockHash'],64)
@@ -84,7 +84,12 @@ def parse_log(row,start,end,headers):
             'tx_hash':fixed_hex(row['transactionHash'],64),'log_index':quantity(row['logIndex']),
             'sender':sender,'receiver':receiver,'amount_raw':str(amount),'kind':kind}
 
-def collect(client,block_count=BLOCKS):
+def collect(client,block_count=BLOCKS,contracts=None):
+    contracts=TOKENS if contracts is None else contracts
+    if (not isinstance(contracts,dict) or not 1<=len(contracts)<=3
+        or len(set(contracts.values()))!=len(contracts)
+        or any(fixed_hex(a,40)!=a for a in contracts.values())):
+        raise ValueError('Invalid bounded contract scope')
     if type(block_count) is not int or not 1<=block_count<=MAX_RESEARCH_BLOCKS:
         raise ValueError('Invalid block count')
     if quantity(client.call('eth_chainId',[]))!=1:raise ValueError('Wrong chain')
@@ -92,7 +97,7 @@ def collect(client,block_count=BLOCKS):
     end=anchor['number'];start=end-block_count+1
     if start<0:raise ValueError('Invalid finalized range')
     decimals={}
-    for symbol,contract in TOKENS.items():
+    for symbol,contract in contracts.items():
         raw=client.call('eth_call',[{'to':contract,'data':'0x313ce567'},hex(end)])
         d=int(fixed_hex(raw,64),16)
         if d!=18:raise ValueError('Unexpected token decimals')
@@ -108,10 +113,10 @@ def collect(client,block_count=BLOCKS):
     for lo in range(start,end+1,CHUNK):
         hi=min(end,lo+CHUNK-1)
         raw=client.call('eth_getLogs',[{'fromBlock':hex(lo),'toBlock':hex(hi),
-                        'address':list(TOKENS.values()),'topics':[TOPIC]}])
+                        'address':list(contracts.values()),'topics':[TOPIC]}])
         if not isinstance(raw,list):raise ValueError('Invalid logs response')
         for row in raw:
-            event=parse_log(row,lo,hi,headers)
+            event=parse_log(row,lo,hi,headers,contracts)
             key=(event['block_hash'],event['log_index'])
             if key in seen:raise ValueError('Duplicate log')
             seen.add(key);events.append(event)
@@ -119,7 +124,7 @@ def collect(client,block_count=BLOCKS):
         raise ValueError('Anchor changed during collection')
     events.sort(key=lambda e:(e['block'],e['log_index']))
     summary={}
-    for symbol,contract in TOKENS.items():
+    for symbol,contract in contracts.items():
         rows=[e for e in events if e['contract']==contract]
         counts={};amounts={}
         for e in rows:
@@ -136,7 +141,7 @@ def collect(client,block_count=BLOCKS):
                            'Finalized historical blocks only; no pending events or original arrival times.',
                            'Gross transfer amounts include repeated movements; not net capital flows.',
                            'No exchange wallet labels, whale identification or price conversion.',
-                           'Three Ethereum contracts only; other networks and bridged assets excluded.']}
+                           'At most three explicitly supplied Ethereum contracts; other networks and bridged assets excluded.']}
 
 def main():
     root=Path('onchain-output');root.mkdir(exist_ok=False)

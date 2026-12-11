@@ -11,7 +11,10 @@ class QualityTests(unittest.TestCase):
     def test_recovery(self):
         self.assertTrue(recovery_needed({'market_count':100,'fresh_h1_count':89},100))
         self.assertTrue(recovery_needed({'market_count':100,'fresh_h1_count':99},4500))
-        self.assertFalse(recovery_needed({'market_count':100,'fresh_h1_count':95},4499))
+        self.assertFalse(recovery_needed({'market_count':100,'fresh_h1_count':95},4199))
+        self.assertTrue(recovery_needed({'market_count':100,'fresh_h1_count':95},4200))
+        self.assertTrue(recovery_needed({'market_count':100,'fresh_h1_count':99,'api_errors':{'h1':1}},100))
+        self.assertTrue(recovery_needed({'market_count':100,'fresh_h1_count':99,'ticker_error':'timeout'},100))
     def test_phase(self):
         r={'timeframes':{'h1':{'rsi':70,'rvol20':7,'cmf':.2},'h4':{'breakout20':True}},'trade_flow':{'status':'verified','buy_value_share':.6}}
         self.assertEqual(phase(r)['phase'],'late_or_chase_risk')
