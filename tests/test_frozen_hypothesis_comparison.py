@@ -2,6 +2,17 @@ import unittest
 from surge.frozen_hypothesis_comparison import classify,plan,evaluate,aggregate
 from surge.market import iso
 class HypothesisTests(unittest.TestCase):
+    def test_day_spread_audit_budget(self):
+        from surge.frozen_hypothesis_comparison import select_audit_cohorts
+        v=[{'report':{'as_of':i*3600},'receipt':{'artifact_id':i+1}} for i in range(24*20)]
+        chosen=select_audit_cohorts(v)
+        t=[x['report']['as_of'] for x in chosen]
+        self.assertEqual(len(t),24)
+        self.assertEqual(len(set(t)),24)
+        self.assertEqual(t[-12:],[x['report']['as_of'] for x in v[-12:]])
+        self.assertGreaterEqual(len({x//86400 for x in t}),10)
+        with self.assertRaises(ValueError):select_audit_cohorts(v+[v[0]])
+
     def row(self,m="KRW-A",score=10):
         return {"market":m,"score":score,"signal_eligible":True,"trade_warning":False,"market_alerts":[],
           "as_of_utc":iso(3600),"filters":{"liquidity":"pass","chase":"pass","reliability":"pass","market_warning":"pass"},
