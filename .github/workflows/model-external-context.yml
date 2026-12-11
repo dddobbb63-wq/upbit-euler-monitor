@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m surge.model_external_context --output research/model_external_context.json
+      - run: python -m surge.model_external_context --source-ref "$GITHUB_SHA" --output research/model_external_context.json
       - uses: actions/upload-artifact@v4
         with:
           name: model-external-context-${{ github.run_id }}

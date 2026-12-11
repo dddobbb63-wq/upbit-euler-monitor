@@ -24,7 +24,10 @@ class ContextTests(unittest.TestCase):
         fetch=Mock(side_effect=bars);chain=Mock(side_effect=OSError())
         r=m.capture(fixture(),[],clock=lambda:NOW,sleep=lambda x:None,fetch=fetch,chain_fetch=chain)
         self.assertEqual([x['market'] for x in r['rows']],['KRW-LINK','KRW-AVAX','KRW-ONDO'])
-        self.assertEqual(fetch.call_count,6)
+        self.assertEqual(fetch.call_count,9)
+        self.assertEqual(r['rows'][0]['aligned_spot_venues'],['bithumb','binance','coinbase'])
+        self.assertEqual(r['rows'][2]['venues']['upbit']['status'],'ready')
+        self.assertEqual(r['rows'][2]['aligned_spot_venues'],[])
         self.assertEqual(r['rows'][2]['venues']['binance']['status'],'unmapped')
         self.assertEqual(r['rows'][0]['venues']['binance']['status'],'ready')
         self.assertFalse(r['promotion_allowed'])
@@ -49,7 +52,29 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(x['status'],'gross_activity_only')
         self.assertIsNone(x['exchange_netflow'])
         self.assertEqual(x['direction'],'unknown')
+        self.assertTrue(x['explorer_url'].startswith('https://etherscan.io/token/'))
     @patch.object(m,'publication_integrity',return_value={'findings':['mixed_publication_timestamps']})
     def test_integrity_failure_blocks(self,integrity):
         r=m.capture(fixture(),[],clock=lambda:NOW,fetch=Mock())
         self.assertEqual(r['plan']['status'],'hold')
+
+    @patch.object(m,'publication_integrity',return_value={'findings':[]})
+    def test_reference_excluded_and_source_rank_preserved(self,integrity):
+        p=m.plan(fixture(('KRW-USDT','KRW-LINK','KRW-ONDO')),[],NOW)
+        self.assertEqual([(r['market'],r['source_rank']) for r in p['selected']],[('KRW-LINK',2),('KRW-ONDO',3)])
+        with self.assertRaises(ValueError):m.plan(fixture(('KRW-LINK','KRW-LINK')),[],NOW)
+    @patch.object(m,'publication_integrity',return_value={'findings':[]})
+    def test_local_missing_means_no_aligned_comparison(self,integrity):
+        def get(v,a,s,e):return {} if v=='upbit' else bars(v,a,s,e)
+        r=m.capture(fixture(),[],clock=lambda:NOW,sleep=lambda x:None,fetch=get,chain_fetch=lambda:None)
+        self.assertEqual(r['rows'][0]['aligned_spot_venues'],[])
+    @patch.object(m.subprocess,'run')
+    def test_source_bytes_verified_before_capture(self,run):
+        ref='a'*40
+        run.side_effect=[Mock(stdout=b'report'),Mock(stdout=b'scores')]
+        m.verify_source(ref,b'report',b'scores')
+        self.assertEqual(run.call_count,2)
+        run.reset_mock(side_effect=True)
+        run.return_value=Mock(stdout=b'other')
+        with self.assertRaises(ValueError):m.verify_source(ref,b'report',b'scores')
+        with self.assertRaises(ValueError):m.verify_source('main',b'report',b'scores')
