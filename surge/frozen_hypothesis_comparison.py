@@ -99,6 +99,26 @@ def evaluate(rows,labels,returns):
                 "baseline_order":"surge_4h_v2",**paired(proposed,base,labels,returns),"promotion_allowed":False}
     return {"mode":"frozen_hypothesis_comparison_v2","families":out,"promotion_allowed":False}
 
+def select_audit_cohorts(mature,limit=24,recent=12):
+    """Bounded, outcome-blind time sampling: recent plus distinct prior UTC days."""
+    if type(limit) is not int or type(recent) is not int or not 0<recent<=limit<=24:
+        raise ValueError("Invalid audit sample budget")
+    ordered=sorted(mature,key=lambda v:(v["report"]["as_of"],v["receipt"]["artifact_id"]))
+    if len({v["report"]["as_of"] for v in ordered})!=len(ordered):
+        raise ValueError("Duplicate mature hour")
+    chosen=ordered[-recent:];used={v["report"]["as_of"] for v in chosen}
+    days={int(t//86400) for t in used}
+    for v in reversed(ordered):
+        if len(chosen)>=limit:break
+        t=v["report"]["as_of"];d=int(t//86400)
+        if t in used or d in days:continue
+        chosen.append(v);used.add(t);days.add(d)
+    for v in reversed(ordered):
+        if len(chosen)>=limit:break
+        t=v["report"]["as_of"]
+        if t not in used:chosen.append(v);used.add(t)
+    return sorted(chosen,key=lambda v:v["report"]["as_of"])
+
 def aggregate_scope(cohorts):
     seen=set();summary={}
     for c in cohorts:
