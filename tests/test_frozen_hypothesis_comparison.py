@@ -1,0 +1,40 @@
+import unittest
+from surge.frozen_hypothesis_comparison import classify,plan,evaluate,aggregate
+from surge.market import iso
+class HypothesisTests(unittest.TestCase):
+    def row(self,m="KRW-A",score=10):
+        return {"market":m,"score":score,"signal_eligible":True,"trade_warning":False,"market_alerts":[],
+          "as_of_utc":iso(3600),"filters":{"liquidity":"pass"},
+          "data_quality":{k:{"contiguous":30,"unverified_intervals":0} for k in ("day","h4","h1","m15")},
+          "timeframes":{"day":{"median_value20":200e6},"h4":{"rvol20":6,"return_1":.06},
+            "h1":{"rvol20":2,"return_1":.01,"obv_trend20":.2,"cmf":.1},
+            "m15":{"return_1":.01,"rvol20":2}},
+          "trade_flow":{"status":"verified","start_utc":iso(0),"end_utc":iso(3600),"buy_value_share":.6,"cvd_krw":1000}}
+    def test_signed_and_proxy(self):
+        r=self.row();f=classify(r)
+        self.assertTrue(f["signed_accumulation"]);self.assertTrue(f["continuation_proxy"])
+        r["trade_flow"]["end_utc"]=iso(7200)
+        self.assertIsNone(classify(r)["signed_accumulation"])
+    def test_unknown_and_warning(self):
+        r=self.row();r["data_quality"]["h1"]["unverified_intervals"]=1
+        self.assertIsNone(classify(r)["signed_accumulation"])
+        r["trade_warning"]=True
+        self.assertTrue(all(x is None for x in classify(r).values()))
+    def test_low_liquidity_never_promoted(self):
+        r=self.row();r["filters"]["liquidity"]="low";r["signal_eligible"]=False
+        a=evaluate(plan([r]),{"KRW-A":"positive"},{"KRW-A":.05})["families"]["low_liquidity_expansion"]
+        self.assertEqual(a["diagnostic_positive_flags_by_outcome"],{"positive":1})
+        self.assertEqual(a["hypothesis"]["n"],0)
+    def test_equal_budget_unknown_and_aggregate(self):
+        a,b=self.row("KRW-A",20),self.row("KRW-B",10)
+        a["trade_flow"]["buy_value_share"]=.4
+        r=evaluate(plan([a,b]),{"KRW-A":"unknown","KRW-B":"positive"},{"KRW-B":.05})
+        f=r["families"]["signed_accumulation"]
+        self.assertEqual(f["hypothesis"]["picks"],["KRW-B"])
+        self.assertEqual(f["baseline"]["picks"],["KRW-A"])
+        self.assertEqual(f["paired_hit_delta_bounds"],[0,1])
+        s=aggregate([{"as_of":3600,"hypothesis_comparison":r}])
+        self.assertEqual(s["families"]["signed_accumulation"]["sample_gate"],"insufficient")
+        self.assertFalse(s["promotion_allowed"])
+    def test_duplicates(self):
+        with self.assertRaises(ValueError):plan([self.row(),self.row()])
