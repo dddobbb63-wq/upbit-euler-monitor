@@ -156,6 +156,9 @@ def main():
             output['frozen_hypothesis_comparison']=aggregate_hypotheses(missed)
             print('FROZEN_HYPOTHESIS_COMPARISON '+json.dumps(output['frozen_hypothesis_comparison'],allow_nan=False),flush=True)
             from surge.filter_outcomes import aggregate as filter_outcomes
+            from surge.setup_trigger_risk import aggregate as aggregate_timing
+            output['setup_trigger_risk']=aggregate_timing(missed)
+            print('SETUP_TRIGGER_RISK '+json.dumps(output['setup_trigger_risk'],allow_nan=False),flush=True)
             output['filter_outcomes']=filter_outcomes(missed)
             print('FILTER_OUTCOME_AUDIT '+json.dumps(output['filter_outcomes'],allow_nan=False),flush=True)
             print('Miss audit: '+json.dumps([{'artifact_id':v['artifact_id'],'counts':v['counts'],'missed_by_all':v['missed_by_all']} for v in missed]))
