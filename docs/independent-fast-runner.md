@@ -15,3 +15,6 @@ Example crontab (configure on the independent host, after a successful local liv
 ```
 
 Each attempt retains an isolated raw snapshot, prediction, log and manifest with source commit, cutoff, status and timestamps; a local lock prevents overlapping invocations and the last attempted cutoff prevents immediate duplicate captures. The underlying collector preserves rate limits, fixed-window rules and late-start rejection. A timeout/failure is not fresh data. Configure disk retention and host clock synchronization before unattended use. The host operator must verify the source commit, hashes, cutoff, coverage and receipt chronology before incorporating these results into research; do not treat them as a production Surge publication. No automatic ingestion or cross-host deduplication is implemented.
+
+## Local evidence integrity
+Successful captures require both snapshot and prediction JSON. Manifests record SHA-256 and byte length for each. `verify_capture` detects missing or modified bytes relative to that local manifest. A local manifest can be rewritten by the host operator; it is not a trusted remote timestamp or proof of market accuracy. Untracked checkout files are rejected as well as tracked changes. No host provisioning or automatic promotion is performed.
