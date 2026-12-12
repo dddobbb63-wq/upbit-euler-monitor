@@ -1,0 +1,7 @@
+# Joint security and research integration
+
+Stacked on exact #178 head, incorporating #170's research blobs. Main/tree comparison found only three paths where the old research base differs from current main; recovery source and tests are already identical to main in #170, so preserve #178 recovery and current tests. For the other overlapping reader, retain #170's evaluation changes and apply #178's immutable report reads at both sites. No constituent PR should be merged independently without reconciliation.
+
+New offline Git bundle tool checks full local repository, snapshots all local refs and verifies restore into a new bare repository, with checksum and manifest. Run only from a trusted complete mirror on an external host and choose a new encrypted destination, e.g. python -m surge.external_git_backup --repo /path/to/mirror.git --destination /external/encrypted/backup-unique. The tool does not provision an independent host, encryption, remote access or backup scheduling. GitHub settings, credentials, Actions artifacts, LFS payloads and SQLite are not included. Preserve the SQLite archive via its existing verified backup mechanism separately. Verify actual remote ref inventory and independent retention/restore outside GitHub.
+
+CI, prospective performance, live paired publication/reader cutover, real independent backup, scoped credentials and owner-only branch protections remain deployment gates. No live publisher, score weights, schedule or order changes. Review all commits and preserve evidence before any rollback.
