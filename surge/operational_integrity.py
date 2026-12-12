@@ -30,6 +30,14 @@ def publication_integrity(report,rows,now):
         published=report['signals']
         if published!=signals:findings.append('signal_rows_mismatch')
         if report['top_eligible']!=eligible[:15]:findings.append('eligible_rows_mismatch')
+        # Schema 2.1 promises reproducible forecast rankings from the full score ledger.
+        # Older diagnostic fixtures without forecast data retain their original contract.
+        if report.get('schema_version')=='2.1' or 'forecast_watch' in report:
+            from surge.forecast import watch_lists, FORECAST_VERSION
+            from surge.backtest import K
+            forecast=report['forecast_watch']
+            if forecast.get('version')!=FORECAST_VERSION or forecast.get('rankings')!=watch_lists(rows,K):
+                findings.append('forecast_rankings_mismatch')
         if any(r.get('signal') is True and r.get('signal_eligible') is not True for r in rows):
             findings.append('ineligible_signal')
     except (KeyError,TypeError,ValueError,AttributeError,OverflowError):
