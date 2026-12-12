@@ -109,5 +109,22 @@ class LivePriceTest(unittest.TestCase):
             with self.assertRaises(ValueError):p.write(path,{"price":float("nan")})
             self.assertEqual(path.read_text(),'{"price":57}')
             self.assertEqual(list(Path(d).iterdir()),[path])
+    def test_complete_universe_with_stale_trades_is_transport_success(self):
+        s=run(lambda path,**k:[{"market":"KRW-MPLX"},{"market":"KRW-BTC"}] if path=="/market/all" else [tick(),tick("KRW-BTC",when=NOW-121)])
+        self.assertEqual(s["coverage_status"],"complete")
+        self.assertEqual(s["status"],"partial")
+        self.assertEqual(p.capture_exit_code(s),0)
+        self.assertIsNone(p.quote(s,"KRW-BTC",NOW)["current_price"])
+    def test_incomplete_capture_fails(self):
+        s=run(lambda path,**k:[{"market":"KRW-MPLX"},{"market":"KRW-BTC"}] if path=="/market/all" else [tick()])
+        self.assertEqual(s["coverage_status"],"incomplete")
+        self.assertEqual(p.capture_exit_code(s),2)
+    def test_no_fresh_trade_fails(self):
+        s=run(lambda path,**k:[{"market":"KRW-MPLX"}] if path=="/market/all" else [tick(when=NOW-121)])
+        self.assertEqual(s["coverage_status"],"complete")
+        self.assertEqual(p.capture_exit_code(s),2)
+    def test_selected_stale_fails(self):
+        s=run(lambda path,**k:[tick(when=NOW-121)] if path=="/ticker" else [],["KRW-MPLX"])
+        self.assertEqual(p.capture_exit_code(s),2)
 if __name__=="__main__":
     unittest.main()

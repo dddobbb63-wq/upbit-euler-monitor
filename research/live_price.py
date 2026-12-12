@@ -147,9 +147,11 @@ def collect(markets=None, get=request, clock=time.time, sleep=time.sleep):
                         errors.append({"market": m, "error": "invalid_trade_fallback"})
     now = clock()
     count = sum(fresh(row, now) for row in rows.values())
-    status = "ready" if universe and count == len(universe) and not errors and halted is None else "partial" if count else "hold"
+    complete = bool(universe and len(rows) == len(universe) and not errors and halted is None)
+    status = "ready" if complete and count == len(universe) else "partial" if count else "hold"
     return {"mode": MODE, "scope": scope, "started_at": started, "captured_at": now,
-            "status": status, "market_count": len(universe) if universe else None,
+            "status": status, "coverage_status": "complete" if complete else "incomplete",
+            "market_count": len(universe) if universe else None,
             "fresh_count": count, "observed_count": len(rows),
             "stale_markets": sorted(m for m, row in rows.items() if not fresh(row, now)),
             "missing_markets": sorted(set(universe or []) - set(rows)),
@@ -216,6 +218,14 @@ def write(path, snapshot):
         finally:
             tmp.unlink(missing_ok=True)
 
+def capture_exit_code(snapshot):
+    """Distinguish transport/coverage success from per-market trade freshness."""
+    if snapshot.get("halted") is not None or snapshot.get("coverage_status") != "complete":
+        return 2
+    if snapshot.get("scope") == "all_krw":
+        return 0 if snapshot.get("fresh_count", 0) > 0 else 2
+    return 0 if snapshot.get("status") == "ready" else 2
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--market", action="append")
@@ -247,7 +257,7 @@ def main():
             return 2
         if not a.samples or i < a.samples:
             time.sleep(max(0, 60 - (time.monotonic() - started)))
-    return 0 if s["status"] == "ready" else 2
+    return capture_exit_code(s)
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -35,3 +35,5 @@ tests. Before production adoption run the workflow on main after CI/review and
 check freshness, coverage, limits, and compare against direct Upbit UI.
 
 Premerge live probe: same-repository PR branch only, no credentials, bounded full inventory and one explicit MPLX capture. Coverage and freshness are measured separately. Require BTC and MPLX fresh, monotonic trade timestamp, same-trade price agreement if comparable, and no restriction errors before merge. A price can be validly stale in a thin market; stale rows are counted separately. A restricted partial capture cannot supply a current quote.
+
+Transport success and per-symbol quote readiness are separate: a complete all-KRW capture with at least one fresh quote exits successfully even if some markets have older last trades. The snapshot remains `partial` and stale rows are withheld. Missing rows, restrictions, API errors, and all-stale captures fail the job. Selected-market captures still require fresh quotes.
