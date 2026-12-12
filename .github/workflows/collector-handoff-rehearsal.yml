@@ -1,0 +1,56 @@
+name: Collector artifact writer boundary rehearsal
+on:
+  pull_request:
+    paths:
+      - 'surge/collector_handoff.py'
+      - 'tests/test_collector_handoff.py'
+      - '.github/workflows/collector-handoff-rehearsal.yml'
+permissions:
+  contents: read
+jobs:
+  collect-fixture:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Test artifact rejection and provenance
+        run: python -m unittest discover -s tests -p test_collector_handoff.py -v
+      - name: Stage actual historical report payload
+        run: |
+          git restore --source=5da16a64e7ae9621338d64ee8e665073dac52039 -- output/
+          python -m surge.collector_handoff pack --directory handoff --source 48f37cf7c94396d541f2c5fee6d9c5d134a3961c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: upload
+        with:
+          name: collector-handoff-${{ github.run_id }}-${{ github.run_attempt }}
+          path: handoff/
+          if-no-files-found: error
+          retention-days: 3
+  writer-rehearsal:
+    needs: collect-fixture
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Authenticate same-run artifact and write only to local isolated Git
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.collect-fixture.outputs.artifact-id }}
+        run: python -m surge.collector_handoff rehearse --artifact-id "$ARTIFACT_ID" --source 48f37cf7c94396d541f2c5fee6d9c5d134a3961c

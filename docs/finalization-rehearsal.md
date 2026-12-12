@@ -1,0 +1,5 @@
+# Three-stage read-only finalization rehearsal
+
+P0: run receipt and artifact provenance tests. P1: transfer a newly seeded SQLite fixture with real historical public score rows, backup manifest and authenticated same-run artifact. P2: isolated writer push then separate authenticated writer receipt; finalize against the actual historical remote commit and compare immutable report bytes, SQLite first receipt and GPT source. P3: all three PR jobs contents:read; no production writer enabled. P4: require CI and actual live scheduled/recovery regression separately.
+
+The historical remote commit is a fixture reference, not the local rehearsal push and not a new production receipt. The acknowledgement timestamp is the rehearsal time; never import this database into production. The original production database and original publication time are not reconstructed. No live trading signal or operational recovery dispatch. Production cutover still requires wiring actual live receipts, cache and backup scope, health/recovery/shadow job evidence, distinct partial failure semantics, protected branch controls and external backup. No scoring or production workflow changes.

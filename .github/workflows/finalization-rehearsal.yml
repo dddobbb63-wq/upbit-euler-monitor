@@ -1,0 +1,99 @@
+name: Three-stage publication finalization rehearsal
+on:
+  pull_request:
+    paths:
+      - 'surge/**'
+      - 'tests/**'
+      - '.github/workflows/finalization-rehearsal.yml'
+permissions:
+  contents: read
+jobs:
+  collect-fixture:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      reports: ${{ steps.reports.outputs.artifact-id }}
+      history: ${{ steps.history.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Run receipt and provenance tests
+        run: |
+          python -m unittest discover -s tests -p test_publication_finalize.py -v
+          python -m unittest discover -s tests -p test_collector_handoff.py -v
+      - name: Seed historical reports and isolated SQLite
+        run: |
+          git restore --source=5da16a64e7ae9621338d64ee8e665073dac52039 -- output/
+          python -m surge.finalization_rehearsal collect
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: reports
+        with:
+          name: collector-handoff-${{ github.run_id }}-${{ github.run_attempt }}
+          path: handoff/
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: history
+        with:
+          name: history-handoff-${{ github.run_id }}-${{ github.run_attempt }}
+          path: history-handoff/
+          if-no-files-found: error
+          retention-days: 3
+  writer-fixture:
+    needs: collect-fixture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      receipt: ${{ steps.receipt.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Verify report artifact and isolated publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT_ID: ${{ needs.collect-fixture.outputs.reports }}
+        run: python -m surge.finalization_rehearsal writer --reports "$REPORT_ID"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: receipt
+        with:
+          name: writer-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: writer-receipt/
+          if-no-files-found: error
+          retention-days: 3
+  finalizer-fixture:
+    needs: [collect-fixture, writer-fixture]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Authenticate receipt and history, finalize isolated SQLite and GPT
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HISTORY_ID: ${{ needs.collect-fixture.outputs.history }}
+          RECEIPT_ID: ${{ needs.writer-fixture.outputs.receipt }}
+        run: python -m surge.finalization_rehearsal finalize --history "$HISTORY_ID" --receipt "$RECEIPT_ID"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: finalization-rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: finalization-rehearsal.json
+          if-no-files-found: error
+          retention-days: 30

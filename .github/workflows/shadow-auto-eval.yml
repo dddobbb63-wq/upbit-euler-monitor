@@ -8,6 +8,12 @@ on:
     paths:
       - 'surge/shadow_auto_eval.py'
       - 'surge/shadow_miss_audit.py'
+      - 'surge/frozen_hypothesis_comparison.py'
+      - 'surge/setup_trigger_risk.py'
+      - 'surge/shadow_paired_robustness.py'
+      - 'tests/test_shadow_paired_robustness.py'
+      - 'tests/test_setup_trigger_risk.py'
+      - 'tests/test_frozen_hypothesis_comparison.py'
       - 'surge/candidate_expansion.py'
       - 'surge/filter_outcomes.py'
       - 'tests/test_filter_outcomes.py'
@@ -36,6 +42,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_shadow*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_frozen_hypothesis_comparison.py' -v
+      - run: python -m unittest discover -s tests -p 'test_setup_trigger_risk.py' -v
       - run: python -m unittest discover -s tests -p 'test_candidate_expansion.py' -v
       - run: python -m unittest discover -s tests -p 'test_filter_outcomes.py' -v
       - name: Replay frozen POD and FLUENT case snapshots (PR only)

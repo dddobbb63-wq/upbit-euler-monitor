@@ -38,10 +38,10 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -v
@@ -65,10 +65,10 @@ jobs:
     outputs:
       needed: ${{ steps.guard.outputs.needed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
       - name: Recheck freshness inside serialized collector workflow
@@ -82,7 +82,7 @@ jobs:
 
   scan:
     needs: recovery-preflight
-    if: ${{ !cancelled() && inputs.backtest_markets == '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && ((!inputs.recovery_scan && needs.recovery-preflight.result == 'skipped') || (inputs.recovery_scan && needs.recovery-preflight.result == 'success' && needs.recovery-preflight.outputs.needed == 'true')) }}
+    if: ${{ !cancelled() && inputs.backtest_markets == '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref_name == github.event.repository.default_branch && ((!inputs.recovery_scan && needs.recovery-preflight.result == 'skipped') || (inputs.recovery_scan && needs.recovery-preflight.result == 'success' && needs.recovery-preflight.outputs.needed == 'true')) }}
     permissions:
       contents: write
       actions: read
@@ -91,15 +91,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          persist-credentials: ${{ github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
-      - uses: actions/setup-python@v5
+          persist-credentials: true
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
       - name: Restore Surge history cache
         continue-on-error: true
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             .surge-state/history.sqlite3
@@ -117,7 +117,7 @@ jobs:
       - name: Find latest retained history backup
         id: prior
         if: steps.history.outputs.restore == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
         with:
@@ -150,7 +150,7 @@ jobs:
       - name: Download retained history
         id: download_history
         if: steps.prior.outputs.run-id != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ steps.prior.outputs.name }}
           path: previous-surge-history
@@ -209,7 +209,7 @@ jobs:
       - name: Save raw snapshot and reports
         id: reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: upbit-${{ github.run_id }}-${{ github.run_attempt }}
           path: output/
@@ -226,7 +226,7 @@ jobs:
       - name: Retain linked external context separately
         if: steps.external_context.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: model-external-context-${{ github.run_id }}-${{ github.run_attempt }}
           path: research/model_external_context.json
@@ -245,7 +245,7 @@ jobs:
       - name: Retain ML readiness report
         continue-on-error: true
         if: steps.ml_readiness.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ml-readiness-${{ github.run_id }}-${{ github.run_attempt }}
           path: research/ml_readiness.json
@@ -266,7 +266,7 @@ jobs:
       - name: Retain verified history backup
         id: durable
         if: steps.backup.outputs.created == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: surge-history-verified-${{ github.run_attempt }}
           path: surge-history/
@@ -277,7 +277,226 @@ jobs:
         run: python -m surge.backup_schedule --manifest surge-history/manifest.json > .surge-state/last-backup
       - name: Save Surge history cache
         if: ${{ !cancelled() && steps.surge.outcome == 'success' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .surge-state/history.sqlite3
+            .surge-state/last-backup
+          key: surge-v3-${{ runner.os }}-${{ env.ARCHIVE_SCOPE }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Download history for recovery test
+        if: github.event_name == 'pull_request' && steps.durable.outputs.artifact-id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.durable.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          for attempt in 1 2 3 4; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > restored-surge.zip.tmp &&
+                unzip -tq restored-surge.zip.tmp; then
+              mv restored-surge.zip.tmp restored-surge.zip
+              break
+            fi
+            rm -f restored-surge.zip.tmp
+            if [ "$attempt" = 4 ]; then
+              echo 'Unable to download verified backup by artifact ID.' >&2
+              exit 1
+            fi
+            sleep "$((attempt * 5))"
+          done
+          mkdir -p restored-surge-bundle
+          unzip -p restored-surge.zip history.sqlite3 > restored-surge-bundle/history.sqlite3
+          unzip -p restored-surge.zip manifest.json > restored-surge-bundle/manifest.json
+      - name: Restore history into an empty database
+        if: github.event_name == 'pull_request' && steps.durable.outputs.artifact-id != ''
+        run: |
+          python -m surge.archive --db restored-surge-state/history.sqlite3 restore --bundle restored-surge-bundle --scope "$ARCHIVE_SCOPE"
+          python - <<'PYTHON'
+          import json
+          from surge.backtest import archived_signals
+          from surge.market import Store, utc
+
+          store = Store("restored-surge-state/history.sqlite3")
+          try:
+              publication = store.db.execute(
+                  "SELECT as_of, published_at FROM publications WHERE source='artifact' ORDER BY as_of DESC LIMIT 1"
+              ).fetchone()
+              assert publication is not None
+              cutoff, stamp = publication
+              time = utc(stamp).timestamp()
+              signals = archived_signals(store, cutoff, int(time) + 3600)
+              assert signals and all(signal.entry > time for signal in signals)
+              for (payload,) in store.db.execute("SELECT payload FROM scores WHERE as_of=?", (cutoff,)):
+                  assert utc(stamp) >= utc(json.loads(payload)["available_at_utc"])
+          finally:
+              store.close()
+          PYTHON
+
+  # Non-production scans are intentionally unable to push repository contents.
+  scan-validation:
+    needs: recovery-preflight
+    if: ${{ !cancelled() && inputs.backtest_markets == '' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref_name != github.event.repository.default_branch)) && !inputs.recovery_scan && needs.recovery-preflight.result == 'skipped' }}
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ARCHIVE_SCOPE: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || format('branch-{0}', github.ref_name) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: Restore Surge history cache
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .surge-state/history.sqlite3
+            .surge-state/last-backup
+          key: surge-v3-${{ runner.os }}-${{ env.ARCHIVE_SCOPE }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: surge-v3-${{ runner.os }}-${{ env.ARCHIVE_SCOPE }}-
+      - name: Check cached history
+        id: history
+        run: |
+          if python -m surge.archive check; then
+            echo 'restore=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'restore=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Find latest retained history backup
+        id: prior
+        if: steps.history.outputs.restore == 'true'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const artifacts = github.paginate.iterator(github.rest.actions.listArtifactsForRepo, {
+              owner, repo, per_page: 100
+            });
+            for await (const page of artifacts) {
+              for (const artifact of page.data) {
+                const provenance = artifact.workflow_run;
+                const repoId = context.payload.repository.id;
+                if (!/^surge-history-verified-\d+$/.test(artifact.name) || artifact.expired ||
+                    !provenance || provenance.head_branch !== process.env.HEAD_BRANCH ||
+                    provenance.repository_id !== repoId || provenance.head_repository_id !== repoId) continue;
+                const { data: run } = await github.rest.actions.getWorkflowRun({
+                  owner, repo, run_id: provenance.id
+                });
+                if (run.path?.split("@")[0] !== ".github/workflows/collect.yml" ||
+                    run.conclusion !== "success") continue;
+                const sameScope = context.eventName === "pull_request"
+                  ? run.event === "pull_request" && run.pull_requests.some(pr => pr.number === context.issue.number)
+                  : ["schedule", "workflow_dispatch"].includes(run.event);
+                if (!sameScope) continue;
+                core.setOutput("run-id", run.id);
+                core.setOutput("name", artifact.name);
+                return;
+              }
+            }
+      - name: Download retained history
+        id: download_history
+        if: steps.prior.outputs.run-id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ steps.prior.outputs.name }}
+          path: previous-surge-history
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.prior.outputs.run-id }}
+      - name: Recover database or start a new archive
+        id: recovery
+        if: steps.history.outputs.restore == 'true'
+        env:
+          BACKUP_RUN: ${{ steps.prior.outputs.run-id }}
+        run: |
+          if [ -n "$BACKUP_RUN" ]; then
+            python -m surge.archive restore --bundle previous-surge-history --scope "$ARCHIVE_SCOPE" --replace
+            python -m surge.backup_schedule --manifest previous-surge-history/manifest.json > .surge-state/last-backup
+          elif [ -e .surge-state/history.sqlite3 ]; then
+            echo 'Invalid SQLite cache and no validated backup available.' >&2
+            exit 1
+          else
+            echo 'Starting an empty Surge archive.'
+          fi
+      - name: Collect and score Surge
+        id: surge
+        if: ${{ !cancelled() && steps.history.outcome == 'success' && steps.recovery.outcome != 'failure' && steps.prior.outcome != 'failure' && steps.download_history.outcome != 'failure' }}
+        run: python -m surge scan
+      - name: Render compact timestamped diagnostic
+        if: steps.surge.outcome == 'success'
+        run: python -m surge.readable_snapshot --source output/surge_all_scores.json --output output/readable_snapshot.json
+      - name: Render model-first GPT handoff
+        if: steps.surge.outcome == 'success'
+        env:
+          SOURCE_REF: ''
+        run: |
+          python -m surge.gpt_handoff --source output/surge_latest.json --source-ref "$SOURCE_REF" --output output/gpt_handoff.json
+      - name: Collect and score
+        id: legacy
+        # Do not start a second API scan after the primary collector fails.
+        if: ${{ !cancelled() && steps.surge.outcome == 'success' }}
+        run: python collect.py
+      - name: Save raw snapshot and reports
+        id: reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: upbit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Record artifact publication for this branch
+        if: ${{ !cancelled() && steps.surge.outcome == 'success' && steps.reports.outputs.artifact-id != '' }}
+        env:
+          REPORT_ARTIFACT: ${{ steps.reports.outputs.artifact-id }}
+        run: python -m surge.archive record --source artifact --reference "$REPORT_ARTIFACT"
+      - name: Audit ML feature readiness
+        id: ml_readiness
+        continue-on-error: true
+        if: steps.surge.outcome == 'success'
+        run: python -m surge.ml_readiness --source .surge-state/history.sqlite3 --output research/ml_readiness.json
+      - name: Retain ML readiness report
+        continue-on-error: true
+        if: steps.ml_readiness.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ml-readiness-${{ github.run_id }}-${{ github.run_attempt }}
+          path: research/ml_readiness.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Create verified history backup
+        id: backup
+        if: steps.surge.outcome == 'success'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          slot="$(python -m surge.backup_schedule)"
+          last="$(cat .surge-state/last-backup 2>/dev/null || true)"
+          if [ "$EVENT_NAME" != 'schedule' ] || [ "$last" != "$slot" ]; then
+            python -m surge.archive backup --bundle surge-history --scope "$ARCHIVE_SCOPE"
+            echo 'created=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Retain verified history backup
+        id: durable
+        if: steps.backup.outputs.created == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: surge-history-verified-${{ github.run_attempt }}
+          path: surge-history/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Mark completed backup slot
+        if: steps.durable.outputs.artifact-id != ''
+        run: python -m surge.backup_schedule --manifest surge-history/manifest.json > .surge-state/last-backup
+      - name: Save Surge history cache
+        if: ${{ !cancelled() && steps.surge.outcome == 'success' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             .surge-state/history.sqlite3
@@ -337,10 +556,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
       - name: Fetch historical candles and replay
@@ -357,7 +576,7 @@ jobs:
           fi
           python -m surge --output replay backtest --days "$DAYS" --fetch --markets "${markets[@]}" "${staged[@]}"
           python -m surge.archive backup --bundle replay-history --scope "research-$GITHUB_RUN_ID"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: surge-backtest-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

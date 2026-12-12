@@ -75,7 +75,8 @@ def collect_ledger(repo,branch,repo_id,now):
         pair=parse_record(data,artifact_id,branch,repo_id,now)
         if pair is None:excluded['diagnostic_or_stale']+=1;continue
         r=pair['report']
-        source=api(f"repos/{repo}/contents/output/surge_all_scores.json?ref={r['source_reference']}",raw=True)
+        from surge.report_source import read, SCORES
+        source=read(repo,r['source_reference'],SCORES,api)
         if sha256(source).hexdigest()!=r['source_sha256']:raise ValueError('Archived source mismatch')
         pairs.append(pair)
     unique=choose_earliest(pairs)
