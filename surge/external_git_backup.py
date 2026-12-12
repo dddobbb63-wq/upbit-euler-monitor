@@ -61,8 +61,9 @@ def backup(repo, destination):
         # Do not overwrite an existing backup.
         destination.mkdir()
         try:
-            for f in stage.iterdir():
-                f.replace(destination / f.name)
+            # Publish the manifest last: its presence is the completion marker.
+            bundle.replace(destination / "repository.bundle")
+            (stage / "manifest.json").replace(destination / "manifest.json")
         except OSError:
             # Preserve partial evidence; a missing manifest is not a valid backup.
             raise

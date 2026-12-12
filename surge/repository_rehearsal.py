@@ -1,13 +1,12 @@
 """Read-only real snapshot rehearsal in temporary local Git repositories."""
 import argparse
-from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from surge.external_git_backup import backup
-from surge.report_publish import git, publish, REPORTS
+from surge.external_git_backup import backup, git
+from surge.report_publish import publish, REPORTS
 from surge.report_data_branch import DATA_BRANCH, publish_candidate, verify_seed
 from surge.report_source import parity, REPORT_PATHS
 
@@ -89,7 +88,12 @@ def main():
     p.add_argument("--mirror",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
     a=p.parse_args()
-    result=rehearsal(a.mirror)
+    try:
+        result=rehearsal(a.mirror)
+    except Exception as exc:
+        # Retain a failure receipt without publishing raw command output or credentials.
+        a.output.write_text(json.dumps({"status":"rehearsal_failed","error_type":type(exc).__name__},indent=2)+"\n",encoding="utf-8")
+        raise
     a.output.write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(result))
 if __name__=="__main__":

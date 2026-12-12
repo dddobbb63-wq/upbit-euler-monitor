@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'surge/repository_rehearsal.py'
+      - 'surge/external_git_backup.py'
+      - 'tests/test_repository_rehearsal.py'
       - '.github/workflows/repository-rehearsal.yml'
 permissions:
   contents: read
@@ -18,6 +20,8 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
+      - name: Regression test with isolated Git fixture
+        run: python -m unittest discover -s tests -p test_repository_rehearsal.py -v
       - name: Clone public repository into temporary mirror
         run: git clone --mirror https://github.com/dddobbb63-wq/upbit-euler-monitor.git "$RUNNER_TEMP/rehearsal-mirror.git"
       - name: Verify backup restore and historical two-group publication
