@@ -1,0 +1,31 @@
+name: Isolated real repository recovery rehearsal
+on:
+  pull_request:
+    paths:
+      - 'surge/repository_rehearsal.py'
+      - '.github/workflows/repository-rehearsal.yml'
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: Clone public repository into temporary mirror
+        run: git clone --mirror https://github.com/dddobbb63-wq/upbit-euler-monitor.git "$RUNNER_TEMP/rehearsal-mirror.git"
+      - name: Verify backup restore and historical two-group publication
+        run: python -m surge.repository_rehearsal --mirror "$RUNNER_TEMP/rehearsal-mirror.git" --output rehearsal.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: repository-rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: rehearsal.json
+          if-no-files-found: error
+          retention-days: 30
