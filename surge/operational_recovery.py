@@ -10,6 +10,7 @@ import time
 
 from surge.operational_health import MAX_AGE,ts
 from surge.shadow_auto_eval import api
+from surge.report_source import resolve, read, SUMMARY
 from surge.ml_logistic import write
 from surge.shadow_quality import recovery_needed, RECOVERY_AGE
 
@@ -69,9 +70,8 @@ def context(repo):
     return branch,m['id']
 
 def snapshot(repo,branch):
-    ref=api(f'repos/{repo}/commits/{branch}')['sha']
-    if not re.fullmatch('[0-9a-f]{40}',ref):raise ValueError('Invalid report commit')
-    raw=api(f'repos/{repo}/contents/output/surge_latest.json?ref={ref}',raw=True)
+    ref=resolve(repo,branch,api)
+    raw=read(repo,ref,SUMMARY,api)
     return json.loads(raw),ref
 
 def plan(repo):

@@ -89,7 +89,8 @@ def collect(repo,branch,repo_id,now):
         except (ValueError,KeyError,TypeError):
             excluded['invalid_receipt']+=1;continue
         ref=report['source_reference']
-        source=api(f'repos/{repo}/contents/output/surge_all_scores.json?ref={ref}',raw=True)
+        from surge.report_source import read, SCORES
+        source=read(repo,ref,SCORES,api)
         if sha256(source).hexdigest()!=report['source_sha256']:
             raise ValueError('Original production snapshot checksum mismatch')
         pairs.append({'report':report,'receipt':receipt})
@@ -147,7 +148,8 @@ def main():
             missed=[]
             mature=[v for v in eligible if v['receipt']['published_at']+4*HOUR<=cutoff]
             for v in mature[-24:]:
-                p=v['report'];raw=api(f"repos/{repo}/contents/output/surge_all_scores.json?ref={p['source_reference']}",raw=True)
+                from surge.report_source import read, SCORES
+                p=v['report'];raw=read(repo,p['source_reference'],SCORES,api)
                 if sha256(raw).hexdigest()!=p['source_sha256']:raise ValueError('Audit source checksum mismatch')
                 missed.append(review(Archive(db),p,v['receipt'],json.loads(raw),cutoff))
             output['miss_audit']={'cohorts':missed,'mature_total':len(mature),'limit':24}
