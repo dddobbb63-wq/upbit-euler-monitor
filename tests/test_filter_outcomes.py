@@ -1,5 +1,5 @@
 import unittest
-from surge.filter_outcomes import aggregate,rates
+from surge.filter_outcomes import aggregate,rates,recall_bounds
 
 def cohort():
     return {'artifact_id':1,'as_of':3600,'published_at':3700,
@@ -36,5 +36,25 @@ class FilterTests(unittest.TestCase):
         self.assertIsNone(rates({},0)['event_rate_bounds'])
         self.assertIsNone(rates({'unknown':10},1)['known_event_rate'])
         self.assertEqual(rates({'unknown':10},1)['event_rate_bounds'],[0,1])
+
+    def test_stage_diagnostics(self):
+        d=aggregate([cohort()])['stage_diagnostics']
+        self.assertEqual(d['known_positive_excluded_fraction'],1)
+        self.assertEqual(d['ranking_retention_bounds'],[0,0])
+        self.assertEqual(d['union_selection_recall_bounds'],[0,0])
+        self.assertEqual(d['unknown_label_priority'],['excluded_before_ranking'])
+        self.assertFalse(d['promotion_allowed'])
+
+    def test_recall_unknown_bounds(self):
+        self.assertEqual(recall_bounds({'positive':2,'unknown':3},
+                                       {'positive':4,'unknown':5}),[2/11,5/9])
+        self.assertIsNone(recall_bounds({},{}))
+        self.assertEqual(recall_bounds({'unknown':2},{}),[1,1])
+        self.assertEqual(recall_bounds({}, {'unknown':2}),[0,0])
+
+    def test_invalid_stage(self):
+        c=cohort()
+        c['failure_stages']['unexpected']=c['failure_stages'].pop('selected_by_any')
+        with self.assertRaises(ValueError):aggregate([c])
 
 if __name__=='__main__':unittest.main()

@@ -24,6 +24,22 @@ def validate(snapshot,prediction,published,now):
         raise ValueError('Incomplete market ledger')
     return readable_alerts(prediction,now)
 
+def coverage_diagnostics(prediction):
+    """Distinguish API response, feature readiness and eligibility."""
+    n=prediction['markets'];received=prediction['received_markets']
+    states=prediction['data_states'];ready=states.get('ready',0)
+    eligible=prediction['eligible']
+    values=[n,received,ready,eligible,*states.values()]
+    if (any(type(v) is not int or v<0 for v in values) or n==0
+            or sum(states.values())!=n or not eligible<=ready<=received<=n
+            or received!=ready+states.get('insufficient',0)):
+        raise ValueError('Inconsistent fast coverage counts')
+    return {'market_count':n,'response_count':received,'feature_ready_count':ready,
+            'eligible_count':eligible,'response_fraction':received/n,
+            'feature_ready_fraction':ready/n,'eligible_fraction':eligible/n,
+            'data_states':dict(states)}
+
+
 def inspect(repo,clock=time.time):
     meta=api(f'repos/{repo}');branch=meta['default_branch'];rid=meta['id']
     data=api(f'repos/{repo}/actions/workflows/domestic-fast.yml/runs?branch={branch}&per_page=8')
@@ -61,7 +77,8 @@ def inspect(repo,clock=time.time):
             out.update(status='research_ready',checked_at=now,cutoff=p['cutoff'],generated_at=p['generated_at'],
                        published_at=pub,run_id=r['id'],artifact_id=aid,source_ref=r['head_sha'],
                        artifact_digest=a['digest'],market_count=p['markets'],received_markets=p['received_markets'],
-                       eligible=p['eligible'],alert_counts=p['alerts'],research_alerts=alerts)
+                       eligible=p['eligible'],alert_counts=p['alerts'],research_alerts=alerts,
+                       coverage=coverage_diagnostics(p))
             return out
         except (KeyError,ValueError,TypeError,OSError,RuntimeError,subprocess.SubprocessError,BadZipFile) as e:
             out['rejected'].append({'run':r['id'],'reason':type(e).__name__})

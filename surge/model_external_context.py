@@ -130,6 +130,8 @@ def capture(report,rows,clock=time.time,sleep=time.sleep,fetch=fetch_candidate,c
         local=row['venues']['upbit']
         row['aligned_spot_venues']=[v for v in VENUES if v!='upbit' and local['status']=='ready' and row['venues'][v]['status']=='ready']
     result['generated_at_utc']=cv.iso(end)
+    from surge.aligned_context_diagnostics import diagnose
+    result['aligned_diagnostics']=diagnose(result,ts,MAX_CONTEXT_AGE)
     return result
 
 def main():

@@ -142,6 +142,9 @@ def main():
             result['mode']='shadow_prospective_research'
             if result['status']=='dry_run':
                 result['status']='quality_blocked' if result['quality']['reasons'] else 'ready_for_receipt'
+            if result['status']=='ready_for_receipt':
+                from surge.v3_forward import freeze as freeze_v3
+                result['v3_forward']=freeze_v3(json.loads(s))
             result['limitations']=['Research only; remote artifact creation time is the earliest admissible publication.',
                                    'No live alerts or calibrated probabilities; late reports excluded.']
     write(a.output,result)
