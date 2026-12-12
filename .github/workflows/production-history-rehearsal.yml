@@ -1,0 +1,34 @@
+name: Actual production history restore rehearsal
+on:
+  pull_request:
+    paths:
+      - 'surge/production_history_rehearsal.py'
+      - 'tests/test_production_history_rehearsal.py'
+      - '.github/workflows/production-history-rehearsal.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  restore-production-history:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Test production provenance boundary
+        run: python -m unittest discover -s tests -p test_production_history_rehearsal.py -v
+      - name: Restore retained actual production backup in isolation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m surge.production_history_rehearsal --run 48911678621 --artifact 16587994757 --output production-history-rehearsal.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: production-history-rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: production-history-rehearsal.json
+          retention-days: 30
+          if-no-files-found: error

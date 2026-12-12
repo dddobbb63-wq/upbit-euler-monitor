@@ -1,5 +1,6 @@
 """Authenticate split publication evidence before readers trust a new report."""
 import json
+import subprocess
 from surge.collector_handoff import identity, stage_zip
 from surge.publication_finalize import verify
 from surge.report_source import read
@@ -40,5 +41,5 @@ def confirmed(repo,branch,run,jobs,ref,report,now,request=api):
         # must match. Never accept a previous publication for a newer snapshot.
         if json.loads(data["output/surge_latest.json"])!=report:return False
         return all(read(repo,ref,p,request)==data[p] for p in REPORTS["surge"])
-    except (KeyError,TypeError,ValueError,AttributeError,OverflowError,OSError,RuntimeError):
+    except (KeyError,TypeError,ValueError,AttributeError,OverflowError,OSError,RuntimeError,subprocess.SubprocessError):
         return False
