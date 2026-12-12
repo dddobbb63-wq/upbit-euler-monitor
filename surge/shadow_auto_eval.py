@@ -146,12 +146,27 @@ def main():
             from surge.shadow_miss_audit import review
             missed=[]
             mature=[v for v in eligible if v['receipt']['published_at']+4*HOUR<=cutoff]
-            for v in mature[-24:]:
+            from surge.frozen_hypothesis_comparison import select_audit_cohorts
+            for v in select_audit_cohorts(mature):
                 p=v['report'];raw=api(f"repos/{repo}/contents/output/surge_all_scores.json?ref={p['source_reference']}",raw=True)
                 if sha256(raw).hexdigest()!=p['source_sha256']:raise ValueError('Audit source checksum mismatch')
                 missed.append(review(Archive(db),p,v['receipt'],json.loads(raw),cutoff))
-            output['miss_audit']={'cohorts':missed,'mature_total':len(mature),'limit':24}
+            output['miss_audit']={'cohorts':missed,'mature_total':len(mature),'limit':24,'selection':'latest_12_then_distinct_prior_utc_days_then_fill'}
+            from surge.frozen_hypothesis_comparison import aggregate as aggregate_hypotheses
+            output['frozen_hypothesis_comparison']=aggregate_hypotheses(missed)
+            print('FROZEN_HYPOTHESIS_COMPARISON '+json.dumps(output['frozen_hypothesis_comparison'],allow_nan=False),flush=True)
             from surge.filter_outcomes import aggregate as filter_outcomes
+            from surge.setup_trigger_risk import aggregate as aggregate_timing
+            output['setup_trigger_risk']=aggregate_timing(missed)
+            print('SETUP_TRIGGER_RISK '+json.dumps(output['setup_trigger_risk'],allow_nan=False),flush=True)
+            forward=[c for c in missed if c['v3_forward_verified']]
+            output['v3_forward']=aggregate_timing(forward)
+            output['v3_forward'].update(mode='authenticated_v3_forward_research_only',
+                audited_mature_receipts=len(forward),promotion_allowed=False,
+                limitations=['Only originally frozen V3 comparisons in authenticated mature receipts.',
+                             'Bounded audit sample, not all hours; missing or insufficient support excluded.',
+                             'Overlapping horizons; no calibrated probability, actual fills or promotion.'])
+            print('V3_FORWARD '+json.dumps(output['v3_forward'],allow_nan=False),flush=True)
             output['filter_outcomes']=filter_outcomes(missed)
             print('FILTER_OUTCOME_AUDIT '+json.dumps(output['filter_outcomes'],allow_nan=False),flush=True)
             print('Miss audit: '+json.dumps([{'artifact_id':v['artifact_id'],'counts':v['counts'],'missed_by_all':v['missed_by_all']} for v in missed]))
@@ -163,6 +178,9 @@ def main():
         break
     else:output['status']='no_verified_production_backup'
     from surge.operational_integrity import performance
+    from surge.shadow_paired_robustness import compare as paired_robustness
+    output['paired_robustness']=paired_robustness(output.get('results',[]))
+    print('PAIRED_ROBUSTNESS '+json.dumps(output['paired_robustness'],allow_nan=False),flush=True)
     output['performance_diagnostic']=performance(output['summary'])
     write(a.output,output)
     print(json.dumps({k:v for k,v in output.items() if k not in ('results','miss_audit')},allow_nan=False))
