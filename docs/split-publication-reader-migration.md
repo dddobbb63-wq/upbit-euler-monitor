@@ -1,0 +1,3 @@
+# Split publication reader migration
+
+Stacked on #180, preserving its ongoing CI. Health, rollover recovery waiver, and shadow trigger recognize split job evidence only if the same-attempt production writer receipt is authenticated, job chronology passes, receipt time falls within the writer step, and all four immutable Surge files equal the current pinned source. Missing/ambiguous evidence fails closed. Existing single-job readers remain unchanged in behavior. No new production split writer enabled; the integration is forward-compatible only until actual production job wiring and live validation. No score changes. The production recovery request #181 is independent of this PR.

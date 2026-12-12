@@ -12,6 +12,7 @@ from surge.ml_logistic import write
 from surge.operational_recovery import context,snapshot,ACTIVE_STATES
 from surge.shadow_auto_eval import api,COLLECT_PATH,PRED_PATH
 from surge.shadow import MAX_CANDLE_LAG
+from surge.split_publication_reader import is_split, confirmed
 
 MIN_HEADROOM=120
 
@@ -23,10 +24,13 @@ def parent_ok(run,branch,repo_id):
         and run.get('path','').split('@')[0]==COLLECT_PATH
         and type(run.get('id')) is int and run['id']>0)
 
-def decide(report,parent,jobs,active,now):
+def decide(report,parent,jobs,active,now,split_confirmed=False):
     t=utc(report['as_of_utc']).timestamp();a=utc(report['available_at_utc']).timestamp()
     if t%3600 or not t<=a<=now:raise ValueError('Invalid report chronology')
     if now-t>MAX_CANDLE_LAG-MIN_HEADROOM:return 'stale_or_insufficient_headroom'
+    if is_split(jobs):
+        if not split_confirmed:return 'split_publication_not_confirmed'
+        return 'shadow_active' if active else 'dispatch_shadow'
     scan=[j for j in jobs if j['name']=='scan' and j.get('conclusion')=='success']
     if len(scan)!=1:return 'scan_not_confirmed'
     steps=scan[0].get('steps',[])
@@ -64,7 +68,8 @@ def plan(repo,parent_id=None):
     now=time.time()
     result.update(parent_run_id=parent['id'],source_ref=ref,report_as_of_utc=report['as_of_utc'],
                   candle_age_seconds=now-utc(report['as_of_utc']).timestamp(),
-                  active_shadow_counts=active,decision=decide(report,parent,jobs,any(active.values()),now),
+                  active_shadow_counts=active,decision=decide(report,parent,jobs,any(active.values()),now,
+                                  confirmed(repo,branch,parent,jobs,ref,report,now,api) if is_split(jobs) else False),
                   checked_at_utc=datetime.fromtimestamp(now,timezone.utc).isoformat())
     return result
 

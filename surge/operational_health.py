@@ -11,6 +11,7 @@ from surge.market import utc
 from surge.ml_logistic import write
 from surge.shadow_auto_eval import api
 from surge.report_source import resolve, read, SUMMARY, SCORES
+from surge.split_publication_reader import is_split, confirmed
 
 MAX_AGE=90*60
 MAX_RUN_AGE=100*60
@@ -43,7 +44,12 @@ def diagnose(report,runs,now):
             steps=[s for j in latest.get('jobs',[]) if j['name']=='scan' for s in j.get('steps',[])]
             published=[s for s in steps if s['name']=='Publish fresh Surge report']
             collected=[s for s in steps if s['name']=='Collect and score Surge']
-            if not collected or collected[0].get('conclusion')!='success':
+            if is_split(latest.get('jobs',[])):
+                if latest.get('split_publication_confirmed') is not True:
+                    findings.append('split_publication_not_confirmed')
+                elif stale:
+                    findings.append('stale_despite_successful_publish_step')
+            elif not collected or collected[0].get('conclusion')!='success':
                 findings.append('scan_not_confirmed')
             elif not published or published[0].get('conclusion')!='success':
                 findings.append('publication_not_confirmed')
@@ -68,10 +74,12 @@ def collect(repo,now):
     raw=read(repo,ref,SUMMARY,api)
     data=api(f'repos/{repo}/actions/workflows/collect.yml/runs?branch={branch}&per_page=20')
     runs=[]
+    original={}
     for r in data['workflow_runs']:
         if (r['event'] not in ('schedule','workflow_dispatch') or r['head_branch']!=branch
             or r['head_repository']['id']!=repo_id or r['repository']['id']!=repo_id
             or r['path'].split('@')[0]!='.github/workflows/collect.yml'):continue
+        original[r['id']]=r
         runs.append({k:r[k] for k in ('id','event','status','conclusion','created_at','run_started_at','updated_at','run_attempt')})
     runs.sort(key=lambda r:ts(r['created_at']),reverse=True)
     if runs:
@@ -79,7 +87,9 @@ def collect(repo,now):
         js=api(f"repos/{repo}/actions/runs/{r['id']}/attempts/{r['run_attempt']}/jobs?per_page=50")
         r['jobs']=[{'name':j['name'],'status':j['status'],'conclusion':j['conclusion'],
             'steps':[{k:s.get(k) for k in ('name','status','conclusion','started_at','completed_at')} for s in j.get('steps',[])]}
-            for j in js['jobs'] if j['name']=='scan']
+            for j in js['jobs'] if j['name']=='scan' or is_split([j])]
+        if is_split(r['jobs']):
+            r['split_publication_confirmed']=confirmed(repo,branch,original[r['id']],r['jobs'],ref,json.loads(raw),now,api)
     from surge.operational_integrity import publication_integrity
     scores=read(repo,ref,SCORES,api)
     report=json.loads(raw)
