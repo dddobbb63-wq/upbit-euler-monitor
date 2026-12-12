@@ -2,6 +2,14 @@ name: Independent Upbit price capture
 on:
   schedule:
     - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-price.yml'
+      - 'research/live_price.py'
+      - 'research/price_model_context.py'
+  issues:
+    types: [opened]
   workflow_dispatch:
     inputs:
       market:
@@ -17,6 +25,11 @@ on:
       - 'research/live_price.py'
       - 'research/test_live_price.py'
       - 'research/live_price_probe.py'
+      - 'research/price_inline_context.py'
+      - 'research/test_price_model_context.py'
+      - 'research/price_model_context.py'
+      - 'research/price_delay_recall.py'
+      - 'research/test_price_delay_recall.py'
       - '.github/workflows/live-price.yml'
 permissions:
   contents: read
@@ -25,6 +38,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   tests:
+    if: github.event_name != 'issues' || (github.event.sender.id == github.event.repository.owner.id && github.event.issue.user.id == github.event.sender.id && github.event.sender.type == 'User' && github.event.issue.title == '[surge] refresh live prices')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -34,10 +48,10 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.11'
-      - run: python -m unittest research.test_live_price -v
+      - run: python -m unittest research.test_live_price research.test_price_model_context research.test_price_delay_recall -v
   capture:
     needs: tests
-    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1 && (github.event_name != 'issues' || (github.event.sender.id == github.event.repository.owner.id && github.event.issue.user.id == github.event.sender.id && github.event.sender.type == 'User' && github.event.issue.title == '[surge] refresh live prices'))
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -56,6 +70,12 @@ jobs:
           if [ -n "$REQUESTED_MARKET" ]; then args+=(--market "$REQUESTED_MARKET"); fi
           if [ "$COMPARE_MINUTE" = true ]; then args+=(--samples 2); fi
           python -m research.live_price "${args[@]}"
+      - name: Join local capture to pinned published model
+        if: always()
+        run: |
+          if [ -f live-price-output/latest.json ]; then
+            python -m research.price_inline_context --snapshot live-price-output/latest.json --report output/surge_latest.json --ref "$GITHUB_SHA" --output live-price-context/context.json
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -63,6 +83,13 @@ jobs:
           path: live-price-output/latest.json
           retention-days: 2
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: live-price-context-${{ github.run_id }}-${{ github.run_attempt }}
+          path: live-price-context/context.json
+          retention-days: 2
+          if-no-files-found: warn
 
   live-probe:
     needs: tests

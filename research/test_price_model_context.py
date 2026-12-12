@@ -56,4 +56,10 @@ class TestContext(unittest.TestCase):
         self.assertTrue(c.trusted(r,1,"main"))
         self.assertFalse(c.trusted(dict(r,event="pull_request"),1,"main"))
         self.assertFalse(c.trusted(dict(r,run_attempt=2),1,"main"))
+    def test_issue_owner_and_push(self):
+        r={"head_branch":"main","event":"issues","run_attempt":1,"path":c.WORKFLOW,"repository":{"id":1},"head_repository":{"id":1},"head_sha":"a"*40,"actor":{"id":2}}
+        self.assertTrue(c.trusted(r,1,"main",2))
+        self.assertFalse(c.trusted(r,1,"main",3))
+        self.assertFalse(c.trusted(r,1,"main"))
+        self.assertTrue(c.trusted(dict(r,event="push"),1,"main",2))
 if __name__=="__main__":unittest.main()

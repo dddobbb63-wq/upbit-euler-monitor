@@ -22,8 +22,10 @@ def stamp(s):
     if d.tzinfo is None: raise ValueError("missing timezone")
     return d.timestamp()
 
-def trusted(run, rid, branch):
-    return (run.get("head_branch")==branch and run.get("event") in ("schedule","workflow_dispatch")
+def trusted(run, rid, branch, owner_id=None):
+    event=run.get("event")
+    allowed=event in ("schedule","workflow_dispatch","push") or (event=="issues" and owner_id is not None and (run.get("actor") or {}).get("id")==owner_id)
+    return (run.get("head_branch")==branch and allowed
             and run.get("run_attempt")==1 and run.get("path","").split("@")[0]==WORKFLOW
             and (run.get("repository") or {}).get("id")==rid
             and (run.get("head_repository") or {}).get("id")==rid
@@ -115,7 +117,7 @@ def fuse(handoff,sources,now,requested=()):
 def load(repo, clock=time.time):
     meta=api(f"repos/{repo}");branch=meta["default_branch"];rid=meta["id"]
     data=api(f"repos/{repo}/actions/workflows/live-price.yml/runs?branch={branch}&per_page={LIMIT}")
-    rr=[r for r in data["workflow_runs"] if trusted(r,rid,branch)]
+    rr=[r for r in data["workflow_runs"] if trusted(r,rid,branch,(meta.get("owner") or {}).get("id"))]
     sources=[];rejected=[];receipts=[]
     # Read latest three successful captures only; no use of PR probe artifacts.
     for r in [x for x in rr if x["conclusion"]=="success"][:3]:
