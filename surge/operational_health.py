@@ -10,6 +10,7 @@ import re
 from surge.market import utc
 from surge.ml_logistic import write
 from surge.shadow_auto_eval import api
+from surge.report_source import resolve, read, SUMMARY, SCORES
 
 MAX_AGE=90*60
 MAX_RUN_AGE=100*60
@@ -63,9 +64,8 @@ def diagnose(report,runs,now):
 def collect(repo,now):
     meta=api(f'repos/{repo}');branch=meta['default_branch'];repo_id=meta['id']
     if not re.fullmatch('[A-Za-z0-9_.-]+',branch):raise ValueError('Invalid branch')
-    ref=api(f'repos/{repo}/commits/{branch}')['sha']
-    if not re.fullmatch('[0-9a-f]{40}',ref):raise ValueError('Invalid source commit')
-    raw=api(f'repos/{repo}/contents/output/surge_latest.json?ref={ref}',raw=True)
+    ref=resolve(repo,branch,api)
+    raw=read(repo,ref,SUMMARY,api)
     data=api(f'repos/{repo}/actions/workflows/collect.yml/runs?branch={branch}&per_page=20')
     runs=[]
     for r in data['workflow_runs']:
@@ -81,7 +81,7 @@ def collect(repo,now):
             'steps':[{k:s.get(k) for k in ('name','status','conclusion','started_at','completed_at')} for s in j.get('steps',[])]}
             for j in js['jobs'] if j['name']=='scan']
     from surge.operational_integrity import publication_integrity
-    scores=api(f'repos/{repo}/contents/output/surge_all_scores.json?ref={ref}',raw=True)
+    scores=read(repo,ref,SCORES,api)
     report=json.loads(raw)
     result=diagnose(report,runs,now)
     integrity=publication_integrity(report,json.loads(scores),now)
@@ -90,7 +90,7 @@ def collect(repo,now):
     if integrity['status']!='consistent':
         result['status']='degraded'
         result['findings'].extend(integrity['findings'])
-    result.update(source_ref=ref,source_sha256=sha256(raw).hexdigest(),
+    result.update(source_branch=branch,source_ref=ref,source_sha256=sha256(raw).hexdigest(),
                   checked_at_utc=datetime.fromtimestamp(now,timezone.utc).isoformat())
     return result
 
