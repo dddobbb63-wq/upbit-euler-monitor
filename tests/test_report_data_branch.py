@@ -27,7 +27,7 @@ class ReportDataBranchTests(unittest.TestCase):
         self.main = git(self.local, "rev-parse", "HEAD").stdout.strip()
         git(self.local, "push", "origin", "main")
         git(self.local, "checkout", "--orphan", DATA_BRANCH)
-        git(self.local, "rm", "--cached", "code.py")
+        git(self.local, "rm", "-f", "code.py")
         git(self.local, "commit", "-m", "seed")
         self.seed = git(self.local, "rev-parse", "HEAD").stdout.strip()
         git(self.local, "push", "origin", DATA_BRANCH)
