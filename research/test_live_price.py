@@ -74,5 +74,40 @@ class LivePriceTest(unittest.TestCase):
     def test_missing_market_not_zero(self):
         s=run(lambda *a,**k:[tick()],["KRW-MPLX"])
         self.assertIsNone(p.quote(s,"KRW-BTC",NOW)["current_price"])
+    def test_stale_and_missing_separate(self):
+        s = run(lambda path,**k:[{"market":"KRW-MPLX"},{"market":"KRW-BTC"}] if path=="/market/all" else [tick(when=NOW-121)])
+        self.assertEqual(s["observed_count"],1)
+        self.assertEqual(s["stale_markets"],["KRW-MPLX"])
+        self.assertEqual(s["missing_markets"],["KRW-BTC"])
+    def test_partial_restriction_blocks_price(self):
+        markets=["KRW-A%03d"%i for i in range(81)]
+        def get(path,**k):
+            group=k["markets"].split(",")
+            if len(group)==1: raise HTTPError("https://api.upbit.com",429,"limited",{},None)
+            return [tick(m) for m in group]
+        s=run(get,markets)
+        self.assertEqual(s["halted"],429)
+        self.assertIsNone(p.quote(s,markets[0],NOW)["current_price"])
+    def test_future_snapshot_rejected(self):
+        s=run(lambda *a,**k:[tick()],["KRW-MPLX"])
+        s["captured_at"]=NOW+1
+        self.assertIsNone(p.quote(s,"KRW-MPLX",NOW)["current_price"])
+    def test_row_after_capture_rejected(self):
+        s=run(lambda *a,**k:[tick()],["KRW-MPLX"])
+        s["captured_at"]=NOW-1
+        self.assertIsNone(p.quote(s,"KRW-MPLX",NOW)["current_price"])
+    def test_large_inventory_rejected(self):
+        s=run(lambda *a,**k:[{"market":"KRW-X%04d"%i} for i in range(p.MAX_MARKETS+1)])
+        self.assertEqual(s["status"],"hold")
+        self.assertEqual(s["calls"],1)
+    def test_atomic_write_preserves_old_on_invalid(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"latest.json"
+            p.write(path,{"price":57})
+            with self.assertRaises(ValueError):p.write(path,{"price":float("nan")})
+            self.assertEqual(path.read_text(),'{"price":57}')
+            self.assertEqual(list(Path(d).iterdir()),[path])
 if __name__=="__main__":
     unittest.main()

@@ -33,3 +33,5 @@ expiry; then HOLD rather than claim current price. Check repo/workflow/ref/run
 provenance before trusting artifacts. No live venue execution is proven by unit
 tests. Before production adoption run the workflow on main after CI/review and
 check freshness, coverage, limits, and compare against direct Upbit UI.
+
+Premerge live probe: same-repository PR branch only, no credentials, bounded full inventory and one explicit MPLX capture. Coverage and freshness are measured separately. Require BTC and MPLX fresh, monotonic trade timestamp, same-trade price agreement if comparable, and no restriction errors before merge. A price can be validly stale in a thin market; stale rows are counted separately. A restricted partial capture cannot supply a current quote.

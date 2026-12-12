@@ -16,6 +16,8 @@ MAX_RECEIPT_AGE = 90
 MAX_TRADE_AGE = 120
 MAX_BODY = 4 * 1024 * 1024
 BATCH = 80
+MAX_MARKETS = 1000
+MAX_CALLS = 16
 MODE = "upbit_independent_price_v1"
 
 def market_ok(m):
@@ -45,7 +47,7 @@ def inventory(data):
     if any(not isinstance(m, str) for m in rows):
         raise ValueError("invalid market")
     markets = [m for m in rows if m.startswith("KRW-")]
-    if not markets or len(set(markets)) != len(markets) or not all(map(market_ok, markets)):
+    if not markets or len(markets) > MAX_MARKETS or len(set(markets)) != len(markets) or not all(map(market_ok, markets)):
         raise ValueError("invalid KRW inventory")
     return sorted(markets)
 
@@ -83,6 +85,9 @@ def collect(markets=None, get=request, clock=time.time, sleep=time.sleep):
         nonlocal calls, halted
         if halted is not None:
             return None
+        if calls >= MAX_CALLS:
+            errors.append({"endpoint": path, "error": "call_budget"})
+            return None
         if calls:
             sleep(.2)
         calls += 1
@@ -97,7 +102,7 @@ def collect(markets=None, get=request, clock=time.time, sleep=time.sleep):
         return None
     if markets:
         universe = sorted(set(markets))
-        if not all(map(market_ok, universe)):
+        if len(universe) > MAX_MARKETS or not all(map(market_ok, universe)):
             raise ValueError("invalid selected market")
     else:
         raw = call("/market/all", is_details="true")
@@ -145,7 +150,9 @@ def collect(markets=None, get=request, clock=time.time, sleep=time.sleep):
     status = "ready" if universe and count == len(universe) and not errors and halted is None else "partial" if count else "hold"
     return {"mode": MODE, "scope": scope, "started_at": started, "captured_at": now,
             "status": status, "market_count": len(universe) if universe else None,
-            "fresh_count": count, "missing_markets": sorted(set(universe or []) - set(rows)),
+            "fresh_count": count, "observed_count": len(rows),
+            "stale_markets": sorted(m for m, row in rows.items() if not fresh(row, now)),
+            "missing_markets": sorted(set(universe or []) - set(rows)),
             "calls": calls, "halted": halted, "errors": errors, "rows": rows,
             "production_signal": None, "promotion_allowed": False}
 
@@ -154,10 +161,15 @@ def quote(snapshot, market, now):
     if snapshot.get("mode") != MODE or not market_ok(market):
         raise ValueError("invalid snapshot or market")
     rows = snapshot.get("rows", {})
+    if not isinstance(rows, dict):
+        raise ValueError("invalid rows")
     row = rows.get(market)
     if not isinstance(row, dict) or row.get("market") != market:
         return {"market": market, "status": "missing", "current_price": None}
-    ok = fresh(row, now)
+    captured = snapshot.get("captured_at")
+    ok = (positive(captured) and 0 <= now - captured <= MAX_RECEIPT_AGE
+          and fresh(row, now) and row["received_at"] <= captured
+          and snapshot.get("halted") is None)
     return {"market": market, "status": "fresh" if ok else "stale", 
             "current_price": row["price"] if ok else None,
             "last_observed_price": row.get("price"), "trade_at": row.get("trade_at"),
@@ -177,7 +189,7 @@ def movements(current, history, now):
         comparable = 0
         for m, row in current["rows"].items():
             prior = old["rows"].get(m)
-            if not fresh(row, now) or not fresh(prior, old["captured_at"]):
+            if quote(current, m, now)["status"] != "fresh" or quote(old, m, old["captured_at"])["status"] != "fresh":
                 continue
             if row["trade_at"] <= prior["trade_at"] or not low <= row["received_at"] - prior["received_at"] <= high:
                 continue
@@ -192,9 +204,17 @@ def movements(current, history, now):
 
 def write(path, snapshot):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(snapshot, allow_nan=False, separators=(",", ":")), encoding="utf-8")
-    os.replace(tmp, path)
+    import tempfile
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            json.dump(snapshot, stream, allow_nan=False, separators=(",", ":"))
+            stream.flush()
+            os.fsync(stream.fileno())
+            stream.close()
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
