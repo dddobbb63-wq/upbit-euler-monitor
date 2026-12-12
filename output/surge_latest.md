@@ -1,34 +1,34 @@
 # Surge V2.0
 
-- 완료 캔들 기준 2026-12-11T23:00:00+00:00
-- 신규 신호 0개 / 분석 대상 306개 / 적격 43개
+- 완료 캔들 기준 2026-12-12T00:00:00+00:00
+- 신규 신호 0개 / 분석 대상 306개 / 적격 42개
 
 | 종목 | Surge Score | 현재가 | 신호 | 상승 근거 | 위험 요인 |
 |---|---:|---:|---|---|---|
-| KRW-SOON | 39.10 | 323.0 | 관찰 | m15:relative_volume, m15:btc_outperformance, h1:relative_volume, h1:btc_outperformance, h4:btc_outperformance | long_trend:downtrend |
-| KRW-USDT | 35.33 | 1356.0 | 관찰 | m15:relative_volume, h1:bb_squeeze_release, h4:bb_squeeze_release | — |
-| KRW-BCH | 34.70 | 256300.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-PIEVERSE | 32.94 | 6245.0 | 관찰 | m15:relative_volume, m15:bb_squeeze_release, h4:bb_squeeze_release, h4:btc_outperformance | — |
-| KRW-SENT | 32.33 | 34.8 | 관찰 | h1:btc_outperformance, h4:relative_volume, h4:bb_squeeze_release, h4:btc_outperformance | — |
-| KRW-MPLX | 31.51 | 56.4 | 관찰 | m15:relative_volume, m15:breakout20, m15:btc_outperformance, h1:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:insufficient, market_alert:DEPOSIT_AMOUNT_SOARING, market_alert:TRADING_VOLUME_SOARING |
-| KRW-HYPE | 27.61 | 81600.0 | 관찰 | m15:breakout20, h1:relative_volume, h1:breakout20, h1:bb_squeeze_release, h4:bb_squeeze_release | long_trend:insufficient |
-| KRW-DOS | 27.32 | 76.8 | 관찰 | m15:bb_squeeze_release, h1:btc_outperformance, h4:rsi_bullish_divergence, h4:btc_outperformance | long_trend:insufficient |
-| KRW-VVV | 21.85 | 29870.0 | 관찰 | m15:relative_volume | — |
-| KRW-CASHCAT | 21.77 | 68.0 | 관찰 | m15:btc_outperformance | long_trend:insufficient |
-| KRW-ONG | 19.44 | 72.6 | 관찰 | m15:relative_volume, h4:btc_outperformance | long_trend:downtrend |
-| KRW-LINK | 19.41 | 9750.0 | 관찰 | m15:relative_volume, h4:spring_reclaim, h1:verified_trade_buy_pressure | long_trend:downtrend |
-| KRW-ERA | 18.37 | 63.9 | 관찰 | m15:relative_volume, h4:relative_volume, h4:btc_outperformance | long_trend:downtrend, trade_flow:missing |
-| KRW-IRYS | 18.11 | 16.0 | 관찰 | m15:relative_volume, m15:bb_squeeze_release, h4:btc_outperformance | long_trend:downtrend, trade_flow:missing |
-| KRW-PONS | 17.61 | 158.0 | 관찰 | m15:bb_squeeze_release, h4:btc_outperformance | long_trend:insufficient, market_alert:CONCENTRATION_OF_SMALL_ACCOUNTS |
+| KRW-MPLX | 38.92 | 60.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:btc_outperformance | long_trend:insufficient, market_alert:DEPOSIT_AMOUNT_SOARING, market_alert:TRADING_VOLUME_SOARING |
+| KRW-USDT | 37.17 | 1356.0 | 관찰 | m15:relative_volume, h4:bb_squeeze_release, h1:verified_trade_buy_pressure | — |
+| KRW-ONG | 31.81 | 74.0 | 관찰 | m15:relative_volume, m15:breakout20, m15:btc_outperformance, h1:btc_outperformance, h4:relative_volume, h4:bb_squeeze_release, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-HYPE | 30.55 | 81100.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:bb_squeeze_release | long_trend:insufficient |
+| KRW-XPL | 30.48 | 34.6 | 관찰 | m15:btc_outperformance, h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:bb_squeeze_release, h4:rsi_bullish_divergence, h4:spring_reclaim, h4:btc_outperformance | long_trend:downtrend |
+| KRW-ALGO | 30.29 | 139.0 | 관찰 | m15:bb_squeeze_release, h1:btc_outperformance, h4:bb_squeeze_release, h4:btc_outperformance, h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-TRUST | 29.38 | 111.0 | 관찰 | m15:relative_volume, m15:btc_outperformance, h4:btc_outperformance | long_trend:downtrend |
+| KRW-KITE | 28.78 | 120.0 | 관찰 | m15:relative_volume, m15:bb_squeeze_release, h1:relative_volume, h4:relative_volume, h1:verified_trade_buy_pressure | long_trend:downtrend |
+| KRW-BCH | 25.79 | 253700.0 | 관찰 | m15:relative_volume, h1:relative_volume, h1:btc_outperformance, h4:relative_volume, h4:bb_squeeze_release, h4:btc_outperformance | long_trend:downtrend |
+| KRW-CASHCAT | 25.28 | 67.6 | 관찰 | m15:btc_outperformance, h4:btc_outperformance | long_trend:insufficient |
+| KRW-PIEVERSE | 24.55 | 6260.0 | 관찰 | m15:relative_volume, h4:bb_squeeze_release, h4:btc_outperformance | — |
+| KRW-SYRUP | 24.34 | 91.3 | 관찰 | m15:relative_volume, m15:bb_squeeze_release, h1:relative_volume, h1:spring_reclaim, h4:bb_squeeze_release | long_trend:downtrend |
+| KRW-DOS | 24.00 | 75.8 | 관찰 | h1:btc_outperformance, h4:bb_squeeze_release, h4:rsi_bullish_divergence, h4:btc_outperformance | long_trend:insufficient, trade_flow:missing |
+| KRW-ZETA | 22.15 | 37.2 | 관찰 | m15:relative_volume, m15:breakout20, m15:bb_squeeze_release | long_trend:downtrend |
+| KRW-TRX | 21.90 | 363.0 | 관찰 | m15:relative_volume | long_trend:downtrend, trade_flow:missing |
 
 ## 실험 관찰 순위
 
-- 4시간 +5% 후보 KRW-MPLX, KRW-PONS, KRW-CKB
-- 4시간 비용 차감 후 상승 후보 KRW-SENT, KRW-SOON, KRW-BCH
-- 24시간 +10% 후보 KRW-SENT, KRW-USDT, KRW-MPLX
-- 24시간 +20% 후보 KRW-MPLX, KRW-SENT, KRW-SOON
-- 24시간 +30% 후보 KRW-MPLX, KRW-PONS, KRW-SOON
-- 24시간 +50% 후보 KRW-MPLX, KRW-CKB, KRW-PONS
+- 4시간 +5% 후보 KRW-MPLX, KRW-ZETA, KRW-TRUST
+- 4시간 비용 차감 후 상승 후보 KRW-ONG, KRW-ALGO, KRW-XPL
+- 24시간 +10% 후보 KRW-ALGO, KRW-MPLX, KRW-XPL
+- 24시간 +20% 후보 KRW-MPLX, KRW-ALGO, KRW-HYPE
+- 24시간 +30% 후보 KRW-MPLX, KRW-TRUST, KRW-HYPE
+- 24시간 +50% 후보 KRW-TRUST, KRW-ZETA, KRW-MPLX
 - 장기 하락 후 급반등 후보 없음
 - 순위 점수는 검증 중인 우선순위입니다.
 
