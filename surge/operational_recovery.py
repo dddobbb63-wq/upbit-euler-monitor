@@ -11,6 +11,7 @@ import time
 from surge.operational_health import MAX_AGE,ts
 from surge.shadow_auto_eval import api
 from surge.report_source import resolve, read, SUMMARY
+from surge.split_publication_reader import is_split, confirmed
 from surge.ml_logistic import write
 from surge.shadow_quality import recovery_needed, RECOVERY_AGE
 
@@ -107,7 +108,8 @@ def plan(repo):
         try:
             r=last_dispatch_run
             j=api(f"repos/{repo}/actions/runs/{r['id']}/attempts/{r['run_attempt']}/jobs?per_page=50")
-            waiver=published_report_matches_run(report,r,j['jobs'])
+            waiver=(confirmed(repo,branch,r,j['jobs'],ref,report,now,api) if is_split(j['jobs'])
+                    else published_report_matches_run(report,r,j['jobs']))
         except (KeyError,TypeError,ValueError,RuntimeError,OSError,subprocess.SubprocessError):
             waiver=False
     return {'mode':'operational_recovery_only','branch':branch,'source_ref':ref,
