@@ -1,0 +1,87 @@
+name: Independent Upbit price capture
+on:
+  schedule:
+    - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
+  workflow_dispatch:
+    inputs:
+      market:
+        description: 'Optional one KRW market (empty for all)'
+        required: false
+        type: string
+      compare_minute:
+        description: 'Capture a second sample after 60 seconds'
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - 'research/live_price.py'
+      - 'research/test_live_price.py'
+      - 'research/live_price_probe.py'
+      - '.github/workflows/live-price.yml'
+permissions:
+  contents: read
+concurrency:
+  group: live-price-${{ github.event_name == 'pull_request' && format('pr-{0}',github.event.number) || 'main' }}
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m unittest research.test_live_price -v
+  capture:
+    needs: tests
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - env:
+          REQUESTED_MARKET: ${{ inputs.market }}
+          COMPARE_MINUTE: ${{ inputs.compare_minute }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ -n "$REQUESTED_MARKET" ]; then args+=(--market "$REQUESTED_MARKET"); fi
+          if [ "$COMPARE_MINUTE" = true ]; then args+=(--samples 2); fi
+          python -m research.live_price "${args[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: live-price-${{ github.run_id }}-${{ github.run_attempt }}
+          path: live-price-output/latest.json
+          retention-days: 2
+          if-no-files-found: error
+
+  live-probe:
+    needs: tests
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/live-price-freshness-p0-p4-20261212' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m research.live_price_probe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: live-price-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: live-price-probe/*.json
+          retention-days: 2
+          if-no-files-found: error
