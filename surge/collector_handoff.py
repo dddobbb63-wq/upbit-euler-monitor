@@ -57,14 +57,16 @@ def unpack(z,expected):
         raise ValueError("empty report")
     return data
 
-def receive(repo,artifact_id,repo_id,run_id,attempt,head_sha,head_branch,source_commit,workflow_path,event,request=api):
+def stage_zip(repo,artifact_id,repo_id,run_id,attempt,head_sha,head_branch,workflow_path,event,label,max_bytes,request=api):
     """Authenticate GitHub same-run metadata and exact ZIP before extracting.
 
     Run is still active when downstream job starts: require the completed
     collector job via workflow needs, not a successful workflow conclusion.
     The caller supplies trusted context, not values from artifact contents.
     """
-    expected=identity(run_id,attempt,source_commit)
+    identity(run_id,attempt,head_sha)
+    if label not in ('collector-handoff','history-handoff','writer-receipt') or not 0<max_bytes<=128*1024*1024:
+        raise ValueError('invalid stage boundary')
     full_sha(head_sha)
     if type(artifact_id) is not int or artifact_id<1:
         raise ValueError("invalid artifact ID")
@@ -76,15 +78,20 @@ def receive(repo,artifact_id,repo_id,run_id,attempt,head_sha,head_branch,source_
         raise ValueError("workflow provenance mismatch")
     a=request(f"repos/{repo}/actions/artifacts/{artifact_id}")
     p=a.get("workflow_run") or {}
-    if (a["id"]!=artifact_id or a["expired"] or a["name"]!=f"collector-handoff-{run_id}-{attempt}"
+    if (a["id"]!=artifact_id or a["expired"] or a["name"]!=f"{label}-{run_id}-{attempt}"
         or p.get("id")!=run_id or p.get("head_sha")!=head_sha or p.get("head_branch")!=head_branch
         or p.get("repository_id")!=repo_id or p.get("head_repository_id")!=repo_id
-        or not 0<a["size_in_bytes"]<=MAX_ZIP
+        or not 0<a["size_in_bytes"]<=max_bytes
         or not re.fullmatch("sha256:[0-9a-f]{64}",a.get("digest",""))):
         raise ValueError("artifact provenance mismatch")
     z=request(f"repos/{repo}/actions/artifacts/{artifact_id}/zip",raw=True)
-    if len(z)!=a["size_in_bytes"] or sha256(z).hexdigest()!=a["digest"][7:]:
+    if len(z)>max_bytes or len(z)!=a["size_in_bytes"] or sha256(z).hexdigest()!=a["digest"][7:]:
         raise ValueError("artifact ZIP digest mismatch")
+    return z
+
+def receive(repo,artifact_id,repo_id,run_id,attempt,head_sha,head_branch,source_commit,workflow_path,event,request=api):
+    expected=identity(run_id,attempt,source_commit)
+    z=stage_zip(repo,artifact_id,repo_id,run_id,attempt,head_sha,head_branch,workflow_path,event,'collector-handoff',MAX_ZIP,request)
     return unpack(z,expected)
 
 def install(root,data,source_commit):
