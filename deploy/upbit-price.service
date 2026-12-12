@@ -1,0 +1,24 @@
+[Unit]
+Description=Independent Upbit public price capture (read only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=upbit-price
+Group=upbit-price
+WorkingDirectory=/opt/upbit-euler-monitor
+Environment=PYTHONUNBUFFERED=1
+StateDirectory=upbit-price
+ExecStart=/usr/bin/flock -n /var/lib/upbit-price/collector.lock /usr/bin/python3 -m research.live_price --samples 0 --output /var/lib/upbit-price/latest.json
+Restart=no
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
