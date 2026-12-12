@@ -11,10 +11,11 @@ import time
 from surge.operational_health import MAX_AGE,ts
 from surge.shadow_auto_eval import api
 from surge.ml_logistic import write
-from surge.shadow_quality import recovery_needed
+from surge.shadow_quality import recovery_needed, RECOVERY_AGE
 
 COOLDOWN=60*60
 SCHEDULE_GRACE=15*60
+ROLLOVER_MIN_INTERVAL=15*60
 ACTIVE_STATES=('queued','in_progress','requested','waiting','pending')
 COLLECT='.github/workflows/collect.yml'
 
@@ -30,6 +31,37 @@ def decide(age,active,latest_attempt_age,needed=None,latest_scheduled_age=None):
     if latest_attempt_age is not None and latest_attempt_age<COOLDOWN:return 'cooldown'
     if latest_scheduled_age is not None and latest_scheduled_age<SCHEDULE_GRACE:return 'scheduled_grace'
     return 'dispatch_recovery'
+
+def rollover_candidate(report,now,run):
+    """A successful prior-hour refresh may not block the next hour's refresh.
+
+    The ordinary one-hour cooldown remains for failures, missing evidence,
+    same-hour retries and data-quality-only recovery.
+    """
+    if not run or run.get('event')!='workflow_dispatch' or run.get('status')!='completed' or run.get('conclusion')!='success':
+        return False
+    try:
+        t=ts(report['as_of_utc']);a=ts(report['available_at_utc'])
+        created=ts(run['created_at']);started=ts(run['run_started_at']);updated=ts(run['updated_at'])
+    except (KeyError,TypeError,ValueError,AttributeError,OverflowError):
+        return False
+    current=int(now//3600)*3600
+    return (t==current-3600 and int(created//3600)*3600==t
+            and t<=created<=started<=a<=updated<=now
+            and now-t>=RECOVERY_AGE
+            and ROLLOVER_MIN_INTERVAL<=now-created<COOLDOWN)
+
+def published_report_matches_run(report,run,jobs):
+    """Require the successful production publish step and matching time window."""
+    try:
+        steps=[s for j in jobs if j['name']=='scan' for s in j.get('steps',[])
+               if s['name']=='Publish fresh Surge report']
+        if len(steps)!=1 or steps[0]['conclusion']!='success':return False
+        step=steps[0]
+        return (ts(run['run_started_at'])<=ts(report['available_at_utc'])
+                <=ts(step['completed_at'])<=ts(run['updated_at']))
+    except (KeyError,TypeError,ValueError,AttributeError,OverflowError):
+        return False
 
 def context(repo):
     m=api(f'repos/{repo}');branch=m['default_branch']
@@ -63,9 +95,21 @@ def plan(repo):
         raise ValueError('Unable to establish production cooldown')
     last=max((ts(r['created_at']) for r in attempts),default=None)
     if last is not None and last>now:raise ValueError('Future run timestamp')
-    last_dispatch=max((ts(r['created_at']) for r in attempts if r['event']=='workflow_dispatch'),default=None)
+    last_dispatch_run=max((r for r in attempts if r['event']=='workflow_dispatch'),
+                          key=lambda r:ts(r['created_at']),default=None)
+    last_dispatch=ts(last_dispatch_run['created_at']) if last_dispatch_run is not None else None
     last_schedule=max((ts(r['created_at']) for r in attempts if r['event']=='schedule'),default=None)
     age=report_age(report,now)
+    waiver=False
+    if (not any(active.values()) and (last_schedule is None or now-last_schedule>=SCHEDULE_GRACE)
+        and rollover_candidate(report,now,last_dispatch_run)):
+        # Any missing/ambiguous remote evidence retains the ordinary cooldown.
+        try:
+            r=last_dispatch_run
+            j=api(f"repos/{repo}/actions/runs/{r['id']}/attempts/{r['run_attempt']}/jobs?per_page=50")
+            waiver=published_report_matches_run(report,r,j['jobs'])
+        except (KeyError,TypeError,ValueError,RuntimeError,OSError,subprocess.SubprocessError):
+            waiver=False
     return {'mode':'operational_recovery_only','branch':branch,'source_ref':ref,
         'checked_at_utc':datetime.fromtimestamp(now,timezone.utc).isoformat(),
         'report_as_of_utc':report['as_of_utc'],'candle_age_seconds':round(age,1),
@@ -73,11 +117,13 @@ def plan(repo):
         'last_dispatch_age_seconds':None if last_dispatch is None else round(now-last_dispatch,1),
         'last_schedule_age_seconds':None if last_schedule is None else round(now-last_schedule,1),
         'scheduled_grace_seconds':SCHEDULE_GRACE,
-        'decision':decide(age,any(active.values()),None if last_dispatch is None else now-last_dispatch,recovery_needed(report,age),None if last_schedule is None else now-last_schedule),
+        'decision':decide(age,any(active.values()),None if last_dispatch is None or waiver else now-last_dispatch,recovery_needed(report,age),None if last_schedule is None else now-last_schedule),
+        'prior_hour_success_cooldown_waiver':waiver,'rollover_min_interval_seconds':ROLLOVER_MIN_INTERVAL,
         'dispatch_requested':False,'cooldown_seconds':COOLDOWN,
         'limitations':['Same GitHub scheduler and API; not independent failover.',
                        'A dispatch is a request, not evidence that fresh data was produced.',
-                       'Collector concurrency and execution-time freshness guard handle races.']}
+                       'Collector concurrency and execution-time freshness guard handle races.',
+                       'Prior-hour successful publication can waive cooldown only after the next-hour grace and 15-minute minimum interval.']}
 
 REQUEST_TITLE='[surge] refresh production report'
 

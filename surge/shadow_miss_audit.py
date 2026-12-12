@@ -21,6 +21,8 @@ def review(archive,report,receipt,source,cutoff):
     expansion=select_before_labels(source,report);all_labels={};net_returns={}
     frozen_plan=hypothesis_plan(source)
     timing_plan=str_plan(source)
+    from surge.v3_forward import verify as verify_v3
+    v3_forward_verified=verify_v3(source,report)
     counts=Counter();hits=[];selected={};model_hits=Counter();model_unknown=Counter();patterns={};stages={};exclusion_counts={};filter_outcomes={}
     for row in source:
         m=row['market']
@@ -63,6 +65,7 @@ def review(archive,report,receipt,source,cutoff):
         'candidate_expansion':evaluate_expansion(expansion,all_labels,ranks.get('baseline',[])),
         'hypothesis_comparison':hypothesis_evaluate(frozen_plan,all_labels,net_returns),
         'setup_trigger_risk':str_evaluate(timing_plan,all_labels,net_returns),
+        'v3_forward_verified':v3_forward_verified,
         'selected_outcomes':selected,'model_hits':{n:model_hits[n] for n in ranks},
         'model_unknown':{n:model_unknown[n] for n in ranks},
         'limitations':['Universe frozen at original snapshot; missing coverage stays unknown.',

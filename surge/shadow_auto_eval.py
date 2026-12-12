@@ -159,6 +159,14 @@ def main():
             from surge.setup_trigger_risk import aggregate as aggregate_timing
             output['setup_trigger_risk']=aggregate_timing(missed)
             print('SETUP_TRIGGER_RISK '+json.dumps(output['setup_trigger_risk'],allow_nan=False),flush=True)
+            forward=[c for c in missed if c['v3_forward_verified']]
+            output['v3_forward']=aggregate_timing(forward)
+            output['v3_forward'].update(mode='authenticated_v3_forward_research_only',
+                audited_mature_receipts=len(forward),promotion_allowed=False,
+                limitations=['Only originally frozen V3 comparisons in authenticated mature receipts.',
+                             'Bounded audit sample, not all hours; missing or insufficient support excluded.',
+                             'Overlapping horizons; no calibrated probability, actual fills or promotion.'])
+            print('V3_FORWARD '+json.dumps(output['v3_forward'],allow_nan=False),flush=True)
             output['filter_outcomes']=filter_outcomes(missed)
             print('FILTER_OUTCOME_AUDIT '+json.dumps(output['filter_outcomes'],allow_nan=False),flush=True)
             print('Miss audit: '+json.dumps([{'artifact_id':v['artifact_id'],'counts':v['counts'],'missed_by_all':v['missed_by_all']} for v in missed]))
