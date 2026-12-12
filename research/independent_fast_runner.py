@@ -1,6 +1,7 @@
 """Linux-host independent research capture; never publishes or trades."""
 import argparse
 import fcntl
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,26 @@ import subprocess
 import sys
 import tempfile
 import time
+
+def capture_integrity(work):
+    """Local content identity only; a manifest is not an independent receipt."""
+    result={}
+    for name in ("snapshot.json","prediction.json"):
+        p=work/"domestic-fast-output"/name
+        if not p.is_file() or p.is_symlink() or p.resolve()!=p:
+            raise ValueError("Missing or unsafe capture file: "+name)
+        raw=p.read_bytes()
+        obj=json.loads(raw)
+        if not isinstance(obj,dict):raise ValueError("Invalid capture object")
+        result[name]={"sha256":sha256(raw).hexdigest(),"bytes":len(raw)}
+    return result
+
+def verify_capture(work,manifest):
+    if manifest.get("status") not in ("ready","partial"):
+        raise ValueError("Not a successful local capture")
+    if manifest.get("file_integrity")!=capture_integrity(work):
+        raise ValueError("Capture content mismatch")
+    return True
 
 def run(root,repo=None,invoke=subprocess.run,clock=time.time):
     repo=Path(repo or Path(__file__).resolve().parents[1]).resolve()
@@ -21,8 +42,8 @@ def run(root,repo=None,invoke=subprocess.run,clock=time.time):
         ref=invoke(["git","-C",str(repo),"rev-parse","HEAD"],capture_output=True,text=True,check=True,timeout=15).stdout.strip()
         import re
         if not re.fullmatch("[0-9a-f]{40}",ref):raise ValueError("Invalid source ref")
-        dirty=invoke(["git","-C",str(repo),"status","--porcelain","--untracked-files=no"],capture_output=True,text=True,check=True,timeout=15).stdout
-        if dirty.strip():raise ValueError("Tracked checkout changes present")
+        dirty=invoke(["git","-C",str(repo),"status","--porcelain","--untracked-files=all"],capture_output=True,text=True,check=True,timeout=15).stdout
+        if dirty.strip():raise ValueError("Checkout changes present")
         from research.domestic_fast import cutoff_at
         # A successful next-window alignment may already have collected the current slot.
         last=root/"last_attempt.json"
@@ -46,9 +67,14 @@ def run(root,repo=None,invoke=subprocess.run,clock=time.time):
                 manifest["actual_cutoff"]=prediction.get("cutoff")
                 manifest["capture_status"]=prediction.get("status")
                 if proc.returncode==0 and prediction.get("status") in ("ready","partial"):
+                    manifest["file_integrity"]=capture_integrity(work)
                     manifest["status"]=prediction["status"]
+                    manifest["independent_receipt_verified"]=False
         except subprocess.TimeoutExpired:
             manifest["status"]="timeout"
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            manifest["status"]="invalid_capture"
+            manifest["error_type"]=type(exc).__name__
         finally:
             manifest["finished_at"]=clock()
             if "actual_cutoff" not in manifest:manifest["actual_cutoff"]=cutoff_at(started)
