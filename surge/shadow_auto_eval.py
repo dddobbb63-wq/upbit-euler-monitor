@@ -170,6 +170,9 @@ def main():
         break
     else:output['status']='no_verified_production_backup'
     from surge.operational_integrity import performance
+    from surge.shadow_paired_robustness import compare as paired_robustness
+    output['paired_robustness']=paired_robustness(output.get('results',[]))
+    print('PAIRED_ROBUSTNESS '+json.dumps(output['paired_robustness'],allow_nan=False),flush=True)
     output['performance_diagnostic']=performance(output['summary'])
     write(a.output,output)
     print(json.dumps({k:v for k,v in output.items() if k not in ('results','miss_audit')},allow_nan=False))
