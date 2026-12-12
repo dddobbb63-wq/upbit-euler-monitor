@@ -1,6 +1,6 @@
 import copy
 import unittest
-from research.fast_receipt_handoff import validate
+from research.fast_receipt_handoff import validate,coverage_diagnostics
 from research.domestic_fast import predict,MAX_LAG
 from research.test_domestic_fast import fixture,T
 
@@ -30,3 +30,16 @@ class FastReceiptHandoff(unittest.TestCase):
                        candle_acc_trade_volume=10,candle_acc_trade_price=1000)
         p=predict(s,T+50)
         self.assertEqual(validate(s,p,T+55,T+60),[])
+
+    def test_coverage_distinguishes_response_and_readiness(self):
+        p={'markets':306,'received_markets':306,'eligible':92,
+           'data_states':{'ready':110,'insufficient':196}}
+        c=coverage_diagnostics(p)
+        self.assertEqual(c['response_fraction'],1)
+        self.assertEqual(c['feature_ready_fraction'],110/306)
+        self.assertEqual(c['eligible_fraction'],92/306)
+
+    def test_coverage_rejects_impossible_counts(self):
+        p={'markets':3,'received_markets':3,'eligible':2,
+           'data_states':{'ready':1,'insufficient':2}}
+        with self.assertRaises(ValueError):coverage_diagnostics(p)
